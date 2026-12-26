@@ -1,0 +1,107 @@
+import { Theme } from "theme.slint";
+import { Label, Dim } from "widgets.slint";
+import { Api, Series } from "api.slint";
+
+component Stroke inherits Path {
+    in property <float> w;
+    in property <float> h;
+    // Coordinates are pixels already; fitting would shrink a line by its own thickness and off its fill.
+    fit: ImageFit.preserve;
+    width: 100%;
+    height: 100%;
+}
+
+component Axis inherits Dim {
+    font-size: Theme.small - 1px;
+    horizontal-alignment: right;
+    height: 14px;
+}
+
+component Arc inherits Path {
+    viewbox-width: 100;
+    viewbox-height: 100;
+    stroke-line-cap: round;
+}
+
+export component Graph inherits Rectangle {
+    in property <[Series]> series;
+    // Scale of the axis and of the hover readout.
+    in property <string> src;
+    in property <int> tick;
+    in property <int> mode; // 0 area, 1 line, 2 bars, 6 several lines
+    in property <float> line: 1.5;
+    in property <float> fill: 0.28;
+    in property <bool> labels: true;
+    in property <bool> framed: true;
+    in property <bool> hoverable: true;
+    in property <int> columns: 12;
+    property <length> left: labels ? max(a0.preferred-width, a2.preferred-width, a4.preferred-width) + 9px : 0px;
+    property <length> top: labels ? Theme.small * 0.6 : 0px;
+    property <length> ph: max(1px, self.height - top * 2);
+    property <length> pw: max(1px, self.width - left);
+    property <float> w: pw / 1px;
+    property <float> h: ph / 1px;
+    property <bool> tight: ph < 74px;
+    clip: false;
+
+    a4 := Axis { visible: root.labels; x: 0; width: root.left - 9px; y: 0 * root.ph / 4 + root.top - 7px; text: root.labels ? Api.axis(root.src, 4, root.tick) : ""; }
+    if root.labels && !root.tight: Axis { x: 0; width: root.left - 9px; y: 1 * root.ph / 4 + root.top - 7px; text: Api.axis(root.src, 3, root.tick); }
+    a2 := Axis { visible: root.labels; x: 0; width: root.left - 9px; y: 2 * root.ph / 4 + root.top - 7px; text: root.labels ? Api.axis(root.src, 2, root.tick) : ""; }
+    if root.labels && !root.tight: Axis { x: 0; width: root.left - 9px; y: 3 * root.ph / 4 + root.top - 7px; text: Api.axis(root.src, 1, root.tick); }
+    a0 := Axis { visible: root.labels; x: 0; width: root.left - 9px; y: 4 * root.ph / 4 + root.top - 7px; text: root.labels ? Api.axis(root.src, 0, root.tick) : ""; }
+
+    plot := Rectangle {
+        x: root.left;
+        y: root.top;
+        width: root.pw;
+        height: root.ph;
+        clip: true;
+        if root.framed: Rectangle {
+            for i in 3: Rectangle { x: 0; width: 100%; height: 1px; y: (i + 1) * parent.height / 4; background: Theme.grid; }
+            for i in root.columns - 1: Rectangle { y: 0; height: 100%; width: 1px; x: (i + 1) * parent.width / root.columns; background: Theme.grid; }
+        }
+        for s in root.series: Rectangle {
+            if root.mode == 2: Stroke { w: root.w; h: root.h; commands: Api.bars(s.src, root.w, root.h, root.tick); fill: s.color.with-alpha(0.75); }
+            if root.mode != 2 && root.mode != 1 && root.fill > 0: Stroke { w: root.w; h: root.h; commands: Api.area(s.src, root.w, root.h, root.tick); fill: s.color.with-alpha(root.fill); }
+            if root.mode != 2: Stroke { w: root.w; h: root.h; commands: Api.line(s.src, root.w, root.h, root.tick); stroke: s.color; stroke-width: root.line * 1px; }
+        }
+        if root.framed: Rectangle { border-width: 1px; border-color: Theme.grid; }
+        ta := TouchArea { enabled: root.hoverable; }
+        if ta.has-hover: Rectangle { x: ta.mouse-x; width: 1px; height: 100%; background: Theme.dim; }
+    }
+    if ta.has-hover: Rectangle {
+        property <string> says: Api.probe(root.src, ta.mouse-x / root.pw, root.tick);
+        visible: says != "";
+        x: clamp(root.left + ta.mouse-x - self.width / 2, 0px, max(0px, root.width - self.width));
+        y: max(-4px, ta.mouse-y + root.top - self.height - 10px);
+        width: tl.preferred-width + 18px;
+        height: tl.preferred-height + 10px;
+        background: Theme.raised;
+        border-width: 1px;
+        border-color: Theme.border;
+        border-radius: 5px;
+        tl := Label { text: parent.says; font-size: Theme.small; overflow: clip; }
+    }
+}
+
+export component Meter inherits Rectangle {
+    in property <float> part;
+    in property <color> tint;
+    property <int> n: max(8, floor(self.width / 17px));
+    for i in n: Rectangle {
+        x: i * root.width / root.n;
+        width: root.width / root.n - 2px;
+        height: 100%;
+        background: i < round(root.part * root.n) ? root.tint : Theme.dark ? #46494F : #D5D9DF;
+    }
+}
+
+export component Gauge inherits Rectangle {
+    in property <float> part;
+    in property <color> tint;
+    in property <string> text;
+    property <length> d: min(self.width, self.height);
+    Arc { width: root.d; height: root.d; stroke-width: root.d * 0.085; commands: Api.arc(1); stroke: Theme.dark ? #3A3D42 : #DDE1E6; }
+    if root.part > 0.004: Arc { width: root.d; height: root.d; stroke-width: root.d * 0.085; commands: Api.arc(root.part); stroke: root.tint; }
+    Text { text: root.text; color: Theme.text; font-size: clamp(root.d * 0.17, 11px, 34px); font-weight: 600; }
+}

@@ -1,0 +1,47 @@
+export global Theme {
+    in-out property <bool> dark: true;
+    in-out property <color> accent: #58C7FF;
+    in-out property <length> radius: 8px;
+    // Body text size; everything else is derived from it.
+    in-out property <length> fs: 13px;
+    in-out property <bool> compact: false;
+    in-out property <bool> motion: true;
+
+    out property <color> bg: dark ? #151619 : #F3F4F6;
+    out property <color> side: dark ? #1B1C20 : #E9EBEF;
+    out property <color> panel: dark ? #202226 : #FFFFFF;
+    out property <color> raised: dark ? #2A2C31 : #FFFFFF;
+    out property <color> field: dark ? #26282D : #FFFFFF;
+    out property <color> border: dark ? #3A3D42 : #D3D7DD;
+    out property <color> soft: dark ? #2C2E33 : #E3E6EA;
+    out property <color> grid: dark ? #34373C : #E2E5E9;
+    out property <color> text: dark ? #F4F5F7 : #1A1C20;
+    out property <color> dim: dark ? #A3A8B1 : #5A606B;
+    out property <color> hover: dark ? #ffffff12 : #0000000c;
+    out property <color> press: dark ? #ffffff1e : #00000016;
+    out property <color> on-accent: #0B1B26;
+    // The accent as text: light themes need a darker shade to stay readable.
+    out property <color> link: dark ? accent : accent.darker(0.8);
+    out property <color> heat: dark ? #1F6FC4 : #58A6F0;
+    out property <color> danger: dark ? #FF7A70 : #B3261E;
+    out property <color> good: dark ? #55D987 : #1B7F44;
+    out property <color> warn: dark ? #FFB454 : #9A5B00;
+
+    out property <length> small: fs - 1px;
+    out property <length> h3: fs + 4px;
+    out property <length> h2: fs + 6px;
+    out property <length> h1: fs + 12px;
+    out property <length> row: compact ? fs * 2.2 : fs * 2.7;
+    out property <length> control: compact ? fs * 2.2 : fs * 2.5;
+    out property <length> gap: compact ? 8px : 12px;
+    out property <length> pad: compact ? 10px : 14px;
+    out property <duration> quick: motion ? 110ms : 0ms;
+    out property <duration> slide: motion ? 170ms : 0ms;
+}
+
+export global Tip {
+    in-out property <string> text;
+    in-out property <length> x;
+    in-out property <length> y;
+    in-out property <bool> shown;
+}

@@ -1,0 +1,109 @@
+import { Theme } from "../theme.slint";
+import { Label, Dim, Icon, Btn, Look, Field, Toggle, Tick, Choice, Segments, Slide, Swatches, SettingRow, Group, IconBtn } from "../widgets.slint";
+import { Page } from "pages.slint";
+import { ScrollView } from "std-widgets.slint";
+import { Prefs, Api, Grid, Pages } from "../api.slint";
+
+export component SettingsPage inherits Page {
+    title: @tr("Settings");
+    property <int> tab;
+    HorizontalLayout { alignment: start; Segments { items: [@tr("Appearance"), @tr("Monitoring"), @tr("Application"), @tr("Data and layouts")]; index <=> root.tab; } }
+    ScrollView {
+        horizontal-scrollbar-policy: always-off;
+        content-width: self.visible-width;
+        content-height: body.preferred-height + 10px;
+        body := VerticalLayout {
+            width: min(parent.visible-width - 14px, 880px);
+            x: 0;
+            alignment: start;
+            spacing: 22px;
+            if root.tab == 0: Group {
+                title: @tr("Theme");
+                SettingRow { title: @tr("Color theme"); Segments { items: [@tr("Dark"), @tr("Light"), @tr("Follow system")]; index: Prefs.theme; picked(i) => { Prefs.theme = i; Prefs.changed(); } } }
+                SettingRow { title: @tr("Accent color"); Swatches { current: Theme.accent; picked(c) => { Prefs.accent(c); } } }
+                SettingRow { title: @tr("Corner roundness"); Slide { width: 180px; name: @tr("Corner roundness"); from: 0; to: 16; value: Prefs.radius; moved(v) => { Prefs.radius = v; Prefs.changed(); } } Label { width: 44px; text: "\{Prefs.radius} px"; } }
+                SettingRow { title: @tr("Animations"); Toggle { name: @tr("Animations"); on: Prefs.motion; toggled(v) => { Prefs.motion = v; Prefs.changed(); } } }
+            }
+            if root.tab == 0: Group {
+                title: @tr("Size");
+                SettingRow { title: @tr("Interface scale"); note: @tr("On top of your desktop's own display scale."); Slide { width: 180px; name: @tr("Interface scale"); from: 75; to: 200; step: 5; value: Prefs.scale; released(v) => { Prefs.scale = v; Prefs.changed(); } moved(v) => { sl.text = "\{v}%"; } } sl := Label { width: 44px; text: "\{Prefs.scale}%"; } }
+                SettingRow { title: @tr("Text size"); Slide { width: 180px; name: @tr("Text size"); from: 11; to: 18; value: Prefs.font; moved(v) => { Prefs.font = v; Prefs.changed(); } } Label { width: 44px; text: "\{Prefs.font} px"; } }
+                SettingRow { title: @tr("Compact density"); note: @tr("Shorter rows and smaller gaps."); Toggle { name: @tr("Compact density"); on: Prefs.compact; toggled(v) => { Prefs.compact = v; Prefs.changed(); } } }
+            }
+            if root.tab == 0: Group {
+                title: @tr("Graph colors");
+                for c in Prefs.colors: SettingRow { title: c.name; Swatches { current: c.color; picked(h) => { Prefs.color(c.src, h); } } }
+            }
+            if root.tab == 1: Group {
+                title: @tr("Updates");
+                SettingRow { title: @tr("Update interval"); note: @tr("Faster updates use a little more processor time."); Choice { items: [@tr("Half a second"), @tr("1 second"), @tr("2 seconds"), @tr("5 seconds"), @tr("10 seconds")]; index: Prefs.interval; picked(i) => { Prefs.interval = i; Prefs.changed(); } } }
+                SettingRow { title: @tr("Drive and motherboard sensors"); note: @tr("These answer slowly, so they are read less often."); Choice { items: [@tr("Every 2 seconds"), @tr("Every 5 seconds"), @tr("Every 15 seconds"), @tr("Every minute")]; index: Prefs.slow; picked(i) => { Prefs.slow = i; Prefs.changed(); } } }
+                SettingRow { title: @tr("While the window is hidden"); note: @tr("Alerts and recording need monitoring to keep running."); Choice { width: 190px; items: [@tr("Keep full speed"), @tr("Read processes less often"), @tr("Pause monitoring")]; index: Prefs.background; picked(i) => { Prefs.background = i; Prefs.changed(); } } }
+                SettingRow { title: @tr("Live graph memory"); note: @tr("How far back live graphs can look."); Choice { items: [@tr("5 minutes"), @tr("15 minutes"), @tr("1 hour")]; index: Prefs.keep; picked(i) => { Prefs.keep = i; Prefs.changed(); } } }
+            }
+            if root.tab == 1: Group {
+                title: @tr("Units");
+                SettingRow { title: @tr("Temperature"); Segments { items: ["°C", "°F"]; index: Prefs.temp; picked(i) => { Prefs.temp = i; Prefs.changed(); } } }
+                SettingRow { title: @tr("Network speed"); Segments { items: [@tr("Bits (Mbps)"), @tr("Bytes (MB/s)")]; index: Prefs.netunit; picked(i) => { Prefs.netunit = i; Prefs.changed(); } } }
+            }
+            if root.tab == 1: Group {
+                title: @tr("Latency");
+                SettingRow { title: @tr("Host to measure"); note: @tr("Sends one small ping every two seconds to this address. Leave empty to send nothing."); pf := Field { width: 220px; placeholder: @tr("For example: 1.1.1.1"); text: Prefs.ping; accepted(t) => { Prefs.ping = t; Prefs.changed(); } } Btn { text: @tr("Apply"); clicked => { Prefs.ping = pf.text; Prefs.changed(); } } }
+            }
+            if root.tab == 1: Group {
+                title: @tr("Sensors shown in the tile library");
+                VerticalLayout {
+                    padding: 12px; padding-left: 16px;
+                    if Prefs.sensors.length == 0: Dim { text: @tr("No sensors were found."); }
+                    for s in Prefs.sensors: Tick { text: s.name; on: s.on; toggled(v) => { Prefs.sensor(s.id, v); } }
+                }
+            }
+            if root.tab == 2: Group {
+                title: @tr("Starting and closing");
+                SettingRow { title: @tr("Open when I sign in"); Toggle { name: @tr("Open when I sign in"); on: Prefs.autostart; toggled(v) => { Prefs.autostart = v; Prefs.changed(); } } }
+                SettingRow { title: @tr("Start minimized"); note: @tr("Opens in the system tray only."); Toggle { name: @tr("Start minimized"); on: Prefs.start-min; toggled(v) => { Prefs.start-min = v; Prefs.changed(); } } }
+                SettingRow { title: @tr("Minimize to the tray"); Toggle { name: @tr("Minimize to the tray"); on: Prefs.min-tray; toggled(v) => { Prefs.min-tray = v; Prefs.changed(); } } }
+                SettingRow { title: @tr("Keep running in the tray when closed"); Toggle { name: @tr("Keep running in the tray when closed"); on: Prefs.close-tray; toggled(v) => { Prefs.close-tray = v; Prefs.changed(); } } }
+                SettingRow { title: @tr("Restore window size"); Toggle { name: @tr("Restore window size"); on: Prefs.restore; toggled(v) => { Prefs.restore = v; Prefs.changed(); } } }
+                SettingRow { title: @tr("Remember the last layout"); note: @tr("When off, the Standard layout opens."); Toggle { name: @tr("Remember the last layout"); on: Prefs.remember; toggled(v) => { Prefs.remember = v; Prefs.changed(); } } }
+                SettingRow { title: @tr("Ask before ending a task"); note: @tr("Force stops and system processes always ask."); Toggle { name: @tr("Ask before ending a task"); on: Prefs.confirm; toggled(v) => { Prefs.confirm = v; Prefs.changed(); } } }
+            }
+            if root.tab == 2: Group {
+                title: @tr("Keyboard shortcuts");
+                for k in [
+                    { k: "Ctrl+F", d: @tr("Search") }, { k: "Ctrl+1 … Ctrl+9", d: @tr("Go to a page") }, { k: "Ctrl+,", d: @tr("Settings") },
+                    { k: "Ctrl+E", d: @tr("Customize the dashboard") }, { k: "Ctrl+N", d: @tr("Run new task") }, { k: "Ctrl+B", d: @tr("Collapse the sidebar") },
+                    { k: "Ctrl+P", d: @tr("Pause or resume monitoring") }, { k: "Delete", d: @tr("End the selected task") },
+                    { k: "Ctrl+Z, Ctrl+Y", d: @tr("Undo, redo while customizing") }, { k: @tr("Arrow keys"), d: @tr("Move the selected tile; with Shift, resize it") }, { k: "Ctrl+Q", d: @tr("Exit") },
+                ]: SettingRow { title: k.d; Dim { text: k.k; font-size: Theme.fs; } }
+            }
+            if root.tab == 2: Group {
+                title: @tr("About");
+                SettingRow { title: "Umbrella Monitor \{Prefs.version}"; note: @tr("Settings are stored in {}", Prefs.path); Btn { text: @tr("Open folder"); clicked => { Prefs.do("folder"); } } }
+            }
+            if root.tab == 3: Group {
+                title: @tr("Dashboard layouts");
+                for n[i] in Grid.layouts: SettingRow {
+                    title: n;
+                    note: i == Grid.layout ? @tr("In use") : "";
+                    Btn { text: @tr("Use"); enabled: i != Grid.layout; clicked => { Grid.pick-layout(i); } }
+                    Btn { text: @tr("Export…"); clicked => { Prefs.do("export-layout:" + n); } }
+                    Btn { text: i < 7 ? @tr("Reset") : @tr("Delete"); clicked => { Prefs.do((i < 7 ? "reset-layout:" : "delete-layout:") + n); } }
+                }
+                SettingRow { title: @tr("Import a layout"); Btn { text: @tr("Import…"); icon: @image-url("../icons/import.svg"); clicked => { Grid.menu(0, "import"); } } }
+            }
+            if root.tab == 3: Group {
+                title: @tr("Recorded history");
+                SettingRow { title: @tr("Record performance history"); note: Pages.record-note; Toggle { name: @tr("Record performance history"); on: Pages.recording; toggled(v) => { Pages.set-recording(v); } } }
+                SettingRow { title: @tr("Keep recordings for"); Choice { items: [@tr("1 day"), @tr("7 days"), @tr("30 days"), @tr("90 days"), @tr("1 year")]; index: Prefs.days; picked(i) => { Prefs.days = i; Prefs.changed(); } } }
+                SettingRow { title: @tr("Delete all recordings"); Btn { text: @tr("Delete…"); look: Look.danger; clicked => { Pages.clear-history(); } } }
+            }
+            if root.tab == 3: Group {
+                title: @tr("All settings");
+                SettingRow { title: @tr("Export settings"); note: @tr("Includes layouts, alerts and preferences."); Btn { text: @tr("Export…"); icon: @image-url("../icons/export.svg"); clicked => { Prefs.do("export"); } } }
+                SettingRow { title: @tr("Import settings"); note: @tr("Replaces your current settings."); Btn { text: @tr("Import…"); icon: @image-url("../icons/import.svg"); clicked => { Prefs.do("import"); } } }
+                SettingRow { title: @tr("Reset settings"); note: @tr("Your own layouts are deleted too."); Btn { text: @tr("Reset…"); look: Look.danger; clicked => { Prefs.do("reset"); } } }
+            }
+        }
+    }
+}

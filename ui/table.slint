@@ -1,0 +1,224 @@
+import { Theme } from "theme.slint";
+import { Label, Dim, Icon, Press, IconBtn } from "widgets.slint";
+import { ListView } from "std-widgets.slint";
+import { Tables, Row, Column } from "api.slint";
+
+component Head inherits Rectangle {
+    in property <Column> column;
+    in property <string> table;
+    in property <bool> first;
+    property <length> dragged;
+    property <bool> moving: abs(dragged / 1px) > 6;
+    callback menu(length, length);
+    background: ta.has-hover ? Theme.hover : transparent;
+    ta := TouchArea {
+        clicked => { if (!root.moving) { Tables.sort(root.table, root.column.id); } }
+        moved => { if (self.pressed && !root.first) { root.dragged = self.mouse-x - self.pressed-x; } }
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.up) {
+                if (root.moving) { Tables.shift(root.table, root.column.id, root.dragged); }
+                root.dragged = 0px;
+            }
+            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
+                root.menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
+    }
+    Rectangle {
+        x: root.moving ? root.dragged : 0px;
+        background: root.moving ? Theme.raised : transparent;
+        HorizontalLayout {
+            padding-left: root.first ? 18px : 10px;
+            padding-right: 16px;
+            spacing: 6px;
+            alignment: root.first || root.column.left ? start : end;
+            if root.column.total != "": Label { text: root.column.total; font-weight: 600; overflow: clip; }
+            Label { text: root.column.title; color: root.column.total != "" ? Theme.dim : Theme.text; overflow: clip; }
+            if Tables.sort-col == root.column.id: VerticalLayout {
+                alignment: center;
+                Icon { source: Tables.sort-down ? @image-url("icons/arrow-down.svg") : @image-url("icons/arrow-up.svg"); size: 14px; }
+            }
+        }
+    }
+    accessible-role: button;
+    accessible-label: column.title;
+    accessible-action-default => { Tables.sort(table, column.id); }
+    // Resize grip on the left edge: the name column takes up the slack, so that is the edge that moves.
+    if !root.first: TouchArea {
+        property <length> grab;
+        property <length> before;
+        property <length> now: self.absolute-position.x + self.mouse-x;
+        x: 0;
+        width: 9px;
+        mouse-cursor: ew-resize;
+        pointer-event(e) => { if (e.kind == PointerEventKind.down) { self.grab = self.now; self.before = root.column.w; } }
+        moved => { if (self.pressed) { Tables.size(root.table, root.column.id, self.before - self.now + self.grab); } }
+        Rectangle { x: 0; width: 1px; height: 60%; background: parent.has-hover ? Theme.link : Theme.soft; }
+    }
+}
+
+export component Table inherits Rectangle {
+    in property <string> table;
+    in property <[Row]> rows;
+    in property <[Column]> cols;
+    in property <string> name-title: @tr("Name");
+    in property <string> empty: @tr("Nothing to show");
+    property <length> rest: cols.length > 0 ? cols[cols.length - 1].x + cols[cols.length - 1].w : 0px;
+    property <length> name-w: max(230px, self.width - rest - 1px);
+    property <length> full: name-w + rest;
+    function popup(px: length, py: length) {
+        // Tables without row actions leave the menu empty.
+        if (Tables.menu1.length > 0) { m.show({ x: px - m.absolute-position.x, y: py - m.absolute-position.y }); }
+    }
+    function reveal() {
+        if (Tables.cursor >= 0) {
+            if (Tables.cursor * Theme.row < -list.content-y) { list.content-y = -Tables.cursor * Theme.row; }
+            if ((Tables.cursor + 1) * Theme.row > -list.content-y + list.visible-height) { list.content-y = list.visible-height - (Tables.cursor + 1) * Theme.row; }
+        }
+    }
+    property <int> cursor: Tables.cursor;
+    changed cursor => { reveal(); }
+    clip: true;
+    forward-focus: fs;
+
+    fs := FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.UpArrow) { Tables.key(root.table, "up"); return accept; }
+            if (e.text == Key.DownArrow) { Tables.key(root.table, "down"); return accept; }
+            if (e.text == Key.PageUp) { Tables.key(root.table, "pgup"); return accept; }
+            if (e.text == Key.PageDown) { Tables.key(root.table, "pgdn"); return accept; }
+            if (e.text == Key.Home) { Tables.key(root.table, "home"); return accept; }
+            if (e.text == Key.End) { Tables.key(root.table, "end"); return accept; }
+            if (e.text == Key.LeftArrow) { Tables.key(root.table, "left"); return accept; }
+            if (e.text == Key.RightArrow) { Tables.key(root.table, "right"); return accept; }
+            if (e.text == Key.Return) { Tables.key(root.table, "enter"); return accept; }
+            if (e.text == Key.Delete) { Tables.key(root.table, "delete"); return accept; }
+            if (e.text == "a" && e.modifiers.control) { Tables.key(root.table, "all"); return accept; }
+            if (e.text == Key.Menu) {
+                Tables.key(root.table, "menu");
+                root.popup(root.absolute-position.x + 60px, root.absolute-position.y + head.height + list.content-y + (Tables.cursor + 1) * Theme.row);
+                return accept;
+            }
+            reject
+        }
+        VerticalLayout {
+            head := Rectangle {
+                height: Theme.row * 1.05;
+                clip: true;
+                Rectangle {
+                    x: list.content-x;
+                    width: root.full;
+                    Head {
+                        x: 0; width: root.name-w; table: root.table; first: true;
+                        column: { id: "name", title: root.name-title, x: 0px, w: root.name-w, left: true, total: "" };
+                        menu(x, y) => { Tables.columns(root.table); cm.show({ x: x - cm.absolute-position.x, y: y - cm.absolute-position.y }); }
+                    }
+                    for c in root.cols: Head {
+                        x: root.name-w + c.x; width: c.w; table: root.table; column: c;
+                        menu(x, y) => { Tables.columns(root.table); cm.show({ x: x - cm.absolute-position.x, y: y - cm.absolute-position.y }); }
+                    }
+                }
+                Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
+            }
+            Rectangle {
+                vertical-stretch: 1;
+                if root.rows.length == 0: Dim { text: root.empty; }
+                list := ListView {
+                    content-width: max(root.full, self.visible-width);
+                    for r[i] in root.rows: Rectangle {
+                        height: Theme.row;
+                        width: root.full;
+                        background: r.selected ? Theme.press : ta.has-hover ? Theme.hover : transparent;
+                        accessible-role: list-item;
+                        accessible-label: r.name;
+                        accessible-item-selected: r.selected;
+                        for c[ci] in r.cells: Rectangle {
+                            x: root.name-w + root.cols[ci].x;
+                            width: root.cols[ci].w;
+                            height: parent.height;
+                            background: c.heat > 0 ? Theme.heat.with-alpha(0.10 + 0.72 * c.heat) : transparent;
+                            Label {
+                                x: 10px;
+                                width: parent.width - (root.cols[ci].left ? 14px : 27px);
+                                text: c.text;
+                                color: c.dim ? Theme.dim : Theme.text;
+                                horizontal-alignment: root.cols[ci].left ? left : right;
+                            }
+                        }
+                        ta := TouchArea {
+                            double-clicked => { Tables.open(root.table, i); }
+                            pointer-event(e) => {
+                                if (e.kind == PointerEventKind.down) {
+                                    fs.focus();
+                                    Tables.press(root.table, i, e.modifiers.control, e.modifiers.shift, e.button == PointerEventButton.right);
+                                    if (e.button == PointerEventButton.right) {
+                                        root.popup(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                                    }
+                                }
+                            }
+                        }
+                        HorizontalLayout {
+                            x: 0;
+                            width: root.name-w;
+                            padding-left: 10px + r.depth * 22px;
+                            padding-right: 8px;
+                            spacing: 9px;
+                            Rectangle {
+                                width: 20px;
+                                if r.group: Press {
+                                    name: r.open ? @tr("Collapse {}", r.name) : @tr("Expand {}", r.name);
+                                    width: 22px; height: 22px;
+                                    border-radius: 4px;
+                                    background: self.hovered ? Theme.hover : transparent;
+                                    clicked => { Tables.toggle(root.table, i); }
+                                    Icon { source: r.open ? @image-url("icons/down.svg") : @image-url("icons/right.svg"); size: 15px; }
+                                }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    width: 20px; height: 20px;
+                                    if r.icon.width > 0: Image { source: r.icon; width: 20px; height: 20px; }
+                                    if r.icon.width <= 0: Icon { source: @image-url("icons/processes.svg"); size: 18px; tint: Theme.dim; }
+                                }
+                            }
+                            Label { text: r.name; horizontal-stretch: 1; min-width: 0; }
+                            if r.state != "": VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    height: bt.preferred-height + 4px;
+                                    width: bt.preferred-width + 12px;
+                                    border-radius: 4px;
+                                    background: Theme.warn.with-alpha(18%);
+                                    bt := Text { text: r.state; color: Theme.warn; font-size: Theme.small - 1px; }
+                                }
+                            }
+                            if r.pinned: VerticalLayout { alignment: center; Icon { source: @image-url("icons/pin.svg"); size: 14px; tint: Theme.dim; } }
+                        }
+                        Rectangle { y: parent.height - 1px; height: 1px; background: Theme.soft; }
+                    }
+                }
+            }
+        }
+    }
+    m := ContextMenuArea {
+        width: 0; height: 0;
+        Menu {
+            for l in Tables.menu1: MenuItem { title: l.title; enabled: l.enabled; activated => { Tables.act(root.table, l.id); } }
+            MenuSeparator { }
+            if Tables.prio.length > 0: Menu {
+                title: @tr("Change priority");
+                for l in Tables.prio: MenuItem { title: l.title; enabled: l.enabled; checkable: true; checked: l.checked; activated => { Tables.act(root.table, l.id); } }
+            }
+            for l in Tables.menu2: MenuItem { title: l.title; enabled: l.enabled; activated => { Tables.act(root.table, l.id); } }
+            MenuSeparator { }
+            for l in Tables.menu3: MenuItem { title: l.title; enabled: l.enabled; activated => { Tables.act(root.table, l.id); } }
+        }
+    }
+    cm := ContextMenuArea {
+        width: 0; height: 0;
+        Menu {
+            for l in Tables.col-menu: MenuItem { title: l.title; checkable: true; checked: l.checked; activated => { Tables.show-column(root.table, l.id); } }
+        }
+    }
+}

@@ -1,0 +1,37 @@
+[package]
+name = "umbrella-monitor"
+version = "0.1.0"
+edition = "2021"
+description = "System monitor and process manager for Linux with a customizable dashboard"
+license = "GPL-3.0-or-later"
+
+[features]
+# Replaces all readings with an invented computer, for screenshots.
+demo = []
+
+[dependencies]
+slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-software", "renderer-femtovg", "accessibility", "unstable-winit-030"] }
+zbus = { version = "5", default-features = false, features = ["blocking-api", "async-io"] }
+ksni = { version = "0.3", default-features = false, features = ["blocking", "async-io"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+libc = "0.2"
+nvml-wrapper = "0.11"
+
+[build-dependencies]
+slint-build = "1.19"
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = true
+panic = "unwind"
+
+[profile.dev]
+opt-level = 1
+debug = "line-tables-only"
+
+# Quick rebuilds of this program itself; libraries stay optimized.
+[profile.dev.package.umbrella-monitor]
+opt-level = 0
+debug = false

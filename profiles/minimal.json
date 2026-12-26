@@ -1,0 +1,90 @@
+{
+  "name": "Minimal",
+  "locked": false,
+  "tiles": [
+    {
+      "id": 1,
+      "kind": "area",
+      "x": 0,
+      "y": 0,
+      "w": 6,
+      "h": 14,
+      "metrics": [
+        "cpu.usage",
+        "cpu.freq",
+        "cpu.temp"
+      ],
+      "title": "",
+      "color": "",
+      "seconds": 60,
+      "every": 1,
+      "min": null,
+      "max": null,
+      "line": 1.5,
+      "fill": 0.28,
+      "warn": null
+    },
+    {
+      "id": 2,
+      "kind": "area",
+      "x": 6,
+      "y": 0,
+      "w": 6,
+      "h": 14,
+      "metrics": [
+        "gpu.usage",
+        "gpu.temp"
+      ],
+      "title": "",
+      "color": "",
+      "seconds": 60,
+      "every": 1,
+      "min": null,
+      "max": null,
+      "line": 1.5,
+      "fill": 0.28,
+      "warn": null
+    },
+    {
+      "id": 3,
+      "kind": "meter",
+      "x": 0,
+      "y": 14,
+      "w": 6,
+      "h": 10,
+      "metrics": [
+        "mem.usage"
+      ],
+      "title": "",
+      "color": "",
+      "seconds": 60,
+      "every": 1,
+      "min": null,
+      "max": null,
+      "line": 1.5,
+      "fill": 0.28,
+      "warn": null
+    },
+    {
+      "id": 4,
+      "kind": "multi",
+      "x": 6,
+      "y": 14,
+      "w": 6,
+      "h": 10,
+      "metrics": [
+        "net.down",
+        "net.up"
+      ],
+      "title": "",
+      "color": "",
+      "seconds": 60,
+      "every": 1,
+      "min": null,
+      "max": null,
+      "line": 1.5,
+      "fill": 0.28,
+      "warn": null
+    }
+  ]
+}

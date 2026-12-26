@@ -1,0 +1,37 @@
+import { Theme } from "theme.slint";
+import { Label, Btn, Look, IconBtn } from "widgets.slint";
+import { Tables } from "api.slint";
+
+// Heading and actions above a process list.
+export component ProcBar inherits Rectangle {
+    in property <string> title;
+    in property <length> lead: 16px;
+    in property <bool> dots;
+    callback menu(length, length);
+    height: Theme.control + 14px;
+    HorizontalLayout {
+        padding-left: root.lead;
+        padding-right: 14px;
+        spacing: 12px;
+        Label { text: root.title; font-size: Theme.h2; font-weight: 700; overflow: clip; }
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                height: Theme.fs * 1.7;
+                width: max(n.preferred-width + 20px, 36px);
+                border-radius: self.height / 2;
+                background: Theme.soft;
+                n := Text { text: Tables.count; color: Theme.text; font-size: Theme.small; font-weight: 600; }
+            }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        VerticalLayout { alignment: center; Btn { look: Look.ghost; icon: @image-url("icons/run.svg"); text: @tr("Run new task"); clicked => { Tables.act("procs", "run"); } } }
+        VerticalLayout { alignment: center; Rectangle { width: 1px; height: 20px; background: Theme.border; } }
+        VerticalLayout { alignment: center; Btn { look: Look.ghost; icon: @image-url("icons/end.svg"); text: @tr("End task"); enabled: Tables.selected > 0; clicked => { Tables.act("procs", "end"); } } }
+        if root.dots: VerticalLayout {
+            alignment: center;
+            IconBtn { icon: @image-url("icons/dots.svg"); size: 26px; tip: @tr("Tile options"); clicked => { root.menu(self.absolute-position.x, self.absolute-position.y + self.height); } }
+        }
+    }
+    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
+}

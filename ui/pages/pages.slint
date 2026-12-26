@@ -1,0 +1,516 @@
+import { Theme } from "../theme.slint";
+import { Label, Dim, Icon, Press, IconBtn, Btn, Look, Panel, Field, Toggle, Tick, Choice, Segments, Empty } from "../widgets.slint";
+import { Graph } from "../graph.slint";
+import { Table } from "../table.slint";
+import { ProcBar } from "../procbar.slint";
+import { ScrollView, TextEdit } from "std-widgets.slint";
+import { Api, Tables, Pages, Kv, Series, Section, PerfGraph } from "../api.slint";
+
+// Heading row shared by every page.
+export component Page inherits VerticalLayout {
+    in property <string> title;
+    in property <string> note;
+    padding: Theme.compact ? 14px : 18px;
+    spacing: Theme.compact ? 10px : 14px;
+    VerticalLayout {
+        spacing: 3px;
+        vertical-stretch: 0;
+        Text { text: root.title; font-size: Theme.h1; font-weight: 700; color: Theme.text; }
+        if root.note != "": Dim { text: root.note; font-size: Theme.fs; wrap: word-wrap; }
+    }
+    @children
+}
+
+export component Facts inherits VerticalLayout {
+    in property <[Kv]> rows;
+    in property <length> key: Theme.fs * 11.5;
+    spacing: 7px;
+    alignment: start;
+    for r in rows: HorizontalLayout {
+        spacing: 12px;
+        if r.v == "": Label { text: r.k; font-weight: 600; overflow: clip; }
+        if r.v != "": Dim { text: r.k; width: root.key; font-size: Theme.fs; wrap: word-wrap; vertical-alignment: top; }
+        if r.v != "": Label { text: r.v; horizontal-stretch: 1; wrap: word-wrap; overflow: clip; min-width: 60px; vertical-alignment: top; }
+    }
+}
+
+export component ProcessesPage inherits Page {
+    title: @tr("Processes");
+    HorizontalLayout {
+        spacing: 14px;
+        alignment: start;
+        Segments { items: [@tr("Apps"), @tr("Tree"), @tr("List")]; index: Tables.view; picked(i) => { Tables.set-view(i); } }
+        VerticalLayout { alignment: center; Tick { text: @tr("Show kernel threads"); on: Tables.kernel; toggled(v) => { Tables.set-kernel(v); } } }
+        VerticalLayout { alignment: center; Dim { text: @tr("Network counts TCP traffic of your own programs. N/A means Linux does not share the value."); overflow: elide; } }
+    }
+    Panel {
+        vertical-stretch: 1;
+        clip: true;
+        VerticalLayout {
+            padding: 1px;
+            ProcBar { title: @tr("Running now"); }
+            Table { table: "procs"; rows: Tables.procs; cols: Tables.procs-cols; empty: @tr("No process matches your search"); }
+        }
+    }
+}
+
+export component DetailsPage inherits Page {
+    title: @tr("Details");
+    note: @tr("Every process with all its numbers. Right-click the headings to choose columns.");
+    Panel { vertical-stretch: 1; clip: true; VerticalLayout { padding: 1px; Table { table: "details"; rows: Tables.details; cols: Tables.details-cols; empty: @tr("No process matches your search"); } } }
+}
+
+export component UsersPage inherits Page {
+    title: @tr("Users");
+    note: @tr("Who is signed in and what their programs use.");
+    Panel { vertical-stretch: 1; clip: true; VerticalLayout { padding: 1px; Table { table: "users"; rows: Tables.users; cols: Tables.users-cols; name-title: @tr("User"); } } }
+}
+
+// One graph with its name and current readings. The first on the page is the large one.
+component GraphCard inherits Panel {
+    in property <PerfGraph> g;
+    in property <bool> large;
+    VerticalLayout {
+        padding: root.large ? 14px : 10px;
+        spacing: root.large ? 10px : 7px;
+        HorizontalLayout {
+            spacing: 14px;
+            Label { text: root.g.title; font-size: root.large ? Theme.fs + 1px : Theme.fs; font-weight: root.large ? 600 : 400; color: root.large ? Theme.text : Theme.dim; horizontal-stretch: 1; min-width: 0; }
+            for s[i] in root.g.series: HorizontalLayout {
+                horizontal-stretch: 0;
+                spacing: 6px;
+                if s.name != "": VerticalLayout { alignment: center; Rectangle { width: 9px; height: 9px; border-radius: 2px; background: s.color; } }
+                if s.name != "" && root.width > 330px: Dim { text: s.name; font-size: Theme.fs; horizontal-stretch: 0; }
+                Label { text: Api.text(root.g.metrics[i], Api.tick); font-size: root.large ? Theme.h3 : Theme.fs; font-weight: 600; color: Theme.dark ? s.color : s.color.darker(0.5); overflow: clip; horizontal-stretch: 0; }
+            }
+        }
+        Graph { series: root.g.series; src: root.g.src; tick: Api.tick; mode: root.g.series.length > 1 ? 6 : 0; fill: 0.22; labels: root.large; columns: root.large ? 12 : 1; vertical-stretch: 1; }
+    }
+}
+
+export component PerformancePage inherits HorizontalLayout {
+    property <length> gap: Theme.gap;
+    padding: Theme.compact ? 14px : 18px;
+    spacing: 18px;
+    VerticalLayout {
+        width: 252px;
+        spacing: Theme.compact ? 10px : 14px;
+        Text { text: @tr("Performance"); font-size: Theme.h1; font-weight: 700; color: Theme.text; }
+        ScrollView {
+            property <length> ch: Theme.fs * 4.6;
+            content-width: self.visible-width;
+            content-height: Pages.cards.length * (self.ch + 6px);
+            horizontal-scrollbar-policy: always-off;
+            for c[i] in Pages.cards: Press {
+                y: i * (parent.ch + 6px);
+                x: 0;
+                width: parent.visible-width - 8px;
+                height: parent.ch;
+                name: c.title;
+                accessible-role: tab;
+                accessible-item-selected: i == Pages.card;
+                border-radius: Theme.radius;
+                border-width: 1px;
+                border-color: i == Pages.card ? Theme.accent : Theme.border;
+                background: i == Pages.card || self.hovered ? Theme.soft : Theme.panel;
+                clicked => { Pages.pick-card(i); }
+                HorizontalLayout {
+                    padding: 9px;
+                    padding-right: 12px;
+                    spacing: 11px;
+                    Graph { width: 58px; background: Theme.bg; border-radius: 4px; labels: false; framed: false; hoverable: false; tick: Api.tick; src: c.src; line: 1.3; series: [{ src: c.src, color: c.color, name: "" }]; }
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 2px;
+                        horizontal-stretch: 1;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Label { text: c.title; font-weight: 600; horizontal-stretch: 1; min-width: 0; }
+                            Label { text: Api.text(c.metric, Api.tick); font-weight: 600; color: Theme.dark ? c.color : c.color.darker(0.5); overflow: clip; }
+                        }
+                        Dim { text: c.sub; overflow: elide; }
+                    }
+                }
+            }
+        }
+    }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        spacing: root.gap;
+        HorizontalLayout {
+            spacing: 14px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                Text { text: Pages.perf-title; font-size: Theme.h1; font-weight: 700; color: Theme.text; }
+                Dim { text: Pages.perf-sub; font-size: Theme.fs; overflow: elide; }
+            }
+            VerticalLayout { alignment: center; Choice { width: 150px; items: Pages.spans; index: Pages.span; name: @tr("Time range"); picked(i) => { Pages.pick-span(i); } } }
+        }
+        ScrollView {
+            vertical-stretch: 1;
+            min-height: 170px;
+            horizontal-scrollbar-policy: always-off;
+            property <int> small: max(0, Pages.graphs.length - 1);
+            // Rows are always full, and no graph gets too narrow for its name. A small window scrolls.
+            property <int> per: max(1, min(small, 4, small > 4 && self.visible-width < 620px ? 2 : max(2, floor(self.visible-width / 150px))));
+            property <int> lines: ceil(small / per);
+            property <length> sh: clamp(root.height * 0.13, 88px, 140px) + root.gap;
+            property <length> main: max(150px, self.visible-height - lines * sh);
+            content-width: self.visible-width;
+            content-height: self.main + self.lines * self.sh;
+            for g[i] in Pages.graphs: GraphCard {
+                g: g;
+                large: i == 0;
+                x: i == 0 ? 0px : mod(i - 1, parent.per) * (parent.visible-width + root.gap) / parent.per;
+                y: i == 0 ? 0px : parent.main + floor((i - 1) / parent.per) * parent.sh + root.gap;
+                width: i == 0 ? parent.visible-width : (parent.visible-width + root.gap) / parent.per - root.gap;
+                height: i == 0 ? parent.main : parent.sh - root.gap;
+            }
+        }
+        box := Panel {
+            vertical-stretch: 0;
+            property <bool> narrow: root.width < 960px;
+            property <bool> split: !narrow && Pages.facts.length > 0;
+            property <length> tall: narrow ? l.preferred-height + r.preferred-height + 14px : max(l.preferred-height, r.preferred-height);
+            height: min(root.height * 0.38, self.tall + 24px);
+            if self.split: Rectangle { x: parent.width / 2; y: 14px; width: 1px; height: parent.height - 28px; background: Theme.border; }
+            ScrollView {
+                x: 14px; y: 12px;
+                width: parent.width - 20px;
+                height: parent.height - 24px;
+                content-width: self.visible-width;
+                content-height: parent.tall;
+                horizontal-scrollbar-policy: always-off;
+                l := Rectangle {
+                    property <int> per: max(2, floor(self.width / 135px));
+                    x: 0; y: 0;
+                    width: box.split ? parent.visible-width / 2 - 14px : parent.visible-width - 14px;
+                    preferred-height: ceil(Pages.live.length / self.per) * Theme.fs * 4;
+                    height: self.preferred-height;
+                    for v[i] in Pages.live: VerticalLayout {
+                        x: mod(i, l.per) * parent.width / l.per;
+                        y: floor(i / l.per) * Theme.fs * 4;
+                        width: parent.width / l.per - 8px;
+                        height: Theme.fs * 4;
+                        alignment: start;
+                        spacing: 2px;
+                        Dim { text: v.k; overflow: elide; }
+                        Text { text: Api.text(v.v, Api.tick); font-size: Theme.h3; font-weight: 600; color: Theme.text; overflow: elide; }
+                    }
+                }
+                r := Facts {
+                    rows: Pages.facts;
+                    x: box.narrow ? 0px : parent.visible-width / 2 + 14px;
+                    y: box.narrow ? l.preferred-height + 14px : 0px;
+                    width: parent.visible-width - self.x - 14px;
+                    height: self.preferred-height;
+                }
+            }
+        }
+    }
+}
+
+component SectionBox inherits Panel {
+    in property <Section> s;
+    callback toggled();
+    clip: true;
+    VerticalLayout {
+        alignment: start;
+        Press {
+            height: Theme.fs * 3.6;
+            name: root.s.title;
+            accessible-expandable: true;
+            accessible-expanded: root.s.open;
+            background: self.hovered ? Theme.hover : transparent;
+            clicked => { root.toggled(); }
+            HorizontalLayout {
+                padding-left: 16px; padding-right: 14px;
+                spacing: 13px;
+                VerticalLayout { alignment: center; Icon { source: root.s.icon; size: 20px; } }
+                Label { text: root.s.title; font-weight: 600; width: Theme.fs * 11; }
+                Dim { text: root.s.summary; font-size: Theme.fs; horizontal-stretch: 1; overflow: elide; min-width: 0; }
+                VerticalLayout { alignment: center; Icon { source: root.s.open ? @image-url("../icons/down.svg") : @image-url("../icons/right.svg"); size: 16px; tint: Theme.dim; } }
+            }
+        }
+        if root.s.open: VerticalLayout {
+            padding-left: 49px; padding-right: 16px; padding-bottom: 15px; padding-top: 5px;
+            Facts { rows: root.s.rows; key: Theme.fs * 14; }
+        }
+    }
+}
+
+export component HardwarePage inherits Page {
+    title: @tr("Hardware");
+    note: @tr("Serial numbers are left out, so this is safe to share.");
+    HorizontalLayout {
+        spacing: 9px;
+        alignment: start;
+        Btn { icon: @image-url("../icons/copy.svg"); text: @tr("Copy all"); clicked => { Pages.hardware-copy(); } }
+        Btn { icon: @image-url("../icons/export.svg"); text: @tr("Export…"); clicked => { Pages.hardware-export(); } }
+        Btn { icon: @image-url("../icons/restart.svg"); text: @tr("Refresh"); clicked => { Pages.hardware-refresh(); } }
+    }
+    ScrollView {
+        horizontal-scrollbar-policy: always-off;
+        content-width: self.visible-width;
+        content-height: hl.preferred-height;
+        hl := VerticalLayout {
+            width: parent.visible-width - 14px;
+            x: 0;
+            alignment: start;
+            spacing: 8px;
+            for s[i] in Pages.hardware: SectionBox { s: s; toggled => { Pages.toggle-section(i); } }
+        }
+    }
+}
+
+component Failure inherits Panel {
+    in property <string> text;
+    height: Theme.control + 8px;
+    border-color: Theme.danger;
+    HorizontalLayout {
+        padding-left: 14px; padding-right: 14px;
+        spacing: 10px;
+        VerticalLayout { alignment: center; Icon { source: @image-url("../icons/warn.svg"); tint: Theme.danger; } }
+        Label { text: root.text; horizontal-stretch: 1; }
+    }
+}
+
+export component ServicesPage inherits Page {
+    title: @tr("Services");
+    note: @tr("Background programs managed by systemd. Changes ask for your password when the system requires it.");
+    HorizontalLayout {
+        spacing: 9px;
+        Segments { items: [@tr("All"), @tr("Running"), @tr("Stopped"), @tr("Failed")]; index: Pages.svc-filter; picked(i) => { Pages.pick-svc-filter(i); } }
+        Btn { icon: @image-url("../icons/restart.svg"); text: @tr("Refresh"); clicked => { Pages.refresh(); } }
+        Rectangle { horizontal-stretch: 1; }
+        if Pages.busy: Dim { text: @tr("Working…"); }
+    }
+    if Pages.error != "": Failure { text: Pages.error; }
+    HorizontalLayout {
+        vertical-stretch: 1;
+        spacing: 14px;
+        Panel { horizontal-stretch: 3; clip: true; VerticalLayout { padding: 1px; Table { table: "services"; rows: Tables.services; cols: Tables.services-cols; empty: @tr("No service matches"); } } }
+        if Pages.svc-name != "": Panel {
+            horizontal-stretch: 2;
+            min-width: 330px;
+            preferred-width: 400px;
+            VerticalLayout {
+                padding: 16px;
+                spacing: 12px;
+                Text { text: Pages.svc-name; font-size: Theme.h3; font-weight: 600; color: Theme.text; overflow: elide; }
+                HorizontalLayout {
+                    spacing: 7px;
+                    alignment: start;
+                    if !Pages.svc-active: Btn { text: @tr("Start"); icon: @image-url("../icons/play.svg"); enabled: !Pages.busy; clicked => { Pages.svc("start"); } }
+                    if Pages.svc-active: Btn { text: @tr("Stop"); icon: @image-url("../icons/stop.svg"); enabled: !Pages.busy; clicked => { Pages.svc("stop"); } }
+                    if Pages.svc-active: Btn { text: @tr("Restart"); icon: @image-url("../icons/restart.svg"); enabled: !Pages.busy; clicked => { Pages.svc("restart"); } }
+                    if Pages.svc-can-enable: Btn { text: Pages.svc-enabled ? @tr("Disable") : @tr("Enable"); enabled: !Pages.busy; clicked => { Pages.svc(Pages.svc-enabled ? "disable" : "enable"); } }
+                }
+                Facts { rows: Pages.svc-facts; key: Theme.fs * 8; }
+                Dim { text: @tr("Recent log"); }
+                Rectangle {
+                    vertical-stretch: 1;
+                    border-radius: 6px;
+                    background: Theme.bg;
+                    clip: true;
+                    TextEdit { width: 100%; height: 100%; read-only: true; text: Pages.svc-log; font-size: Theme.small; wrap: no-wrap; }
+                }
+            }
+        }
+    }
+}
+
+export component StartupPage inherits Page {
+    title: @tr("Startup apps");
+    note: @tr("Programs that open when you sign in. System entries are switched off for you only; the original file is never changed.");
+    if Pages.error != "": Failure { text: Pages.error; }
+    Panel { vertical-stretch: 1; clip: true; VerticalLayout { padding: 1px; Table { table: "startup"; rows: Tables.startup; cols: Tables.startup-cols; empty: @tr("No startup apps were found"); } } }
+    HorizontalLayout {
+        spacing: 9px;
+        Btn { text: Pages.start-on ? @tr("Turn off") : @tr("Turn on"); enabled: Pages.start-any; clicked => { Pages.start-toggle(); } }
+        Btn { text: @tr("Remove"); look: Look.danger; enabled: Pages.start-can-remove; clicked => { Pages.start-remove(); } }
+        Dim { text: Pages.start-note; horizontal-stretch: 1; overflow: elide; min-width: 0; }
+    }
+    Panel {
+        vertical-stretch: 0;
+        VerticalLayout {
+            padding: 14px;
+            spacing: 9px;
+            Label { text: @tr("Add a startup app"); font-weight: 600; }
+            HorizontalLayout {
+                spacing: 9px;
+                n := Field { placeholder: @tr("Name"); horizontal-stretch: 1; edited => { e.text = ""; } }
+                c := Field { placeholder: @tr("Command, for example: steam -silent"); horizontal-stretch: 2; edited => { e.text = ""; } accepted => { add.clicked(); } }
+                add := Btn {
+                    text: @tr("Add"); icon: @image-url("../icons/plus.svg");
+                    clicked => {
+                        e.text = Pages.start-add(n.text, c.text);
+                        if (e.text == "") { n.text = ""; c.text = ""; }
+                    }
+                }
+            }
+            e := Text { visible: self.text != ""; height: self.text != "" ? self.preferred-height : 0px; color: Theme.danger; font-size: Theme.small; }
+        }
+    }
+}
+
+export component HistoryPage inherits Page {
+    title: @tr("History");
+    note: Pages.record-note;
+    HorizontalLayout {
+        spacing: 12px;
+        Segments { items: [@tr("Performance"), @tr("Applications"), @tr("Diagnostics")]; index <=> Pages.hist-tab; picked(i) => { Pages.refresh-findings(); } }
+        if Pages.hist-tab < 2: Choice { width: 170px; items: [@tr("Last hour"), @tr("Last 6 hours"), @tr("Last 24 hours"), @tr("Last 7 days"), @tr("Last 30 days")]; index: Pages.hist-span; name: @tr("Time range"); picked(i) => { Pages.pick-hist-span(i); } }
+        Rectangle { horizontal-stretch: 1; }
+        if Pages.hist-tab < 2: Btn { text: @tr("Export CSV…"); icon: @image-url("../icons/export.svg"); clicked => { Pages.export("csv"); } }
+        if Pages.hist-tab < 2: Btn { text: @tr("Export JSON…"); clicked => { Pages.export("json"); } }
+        if Pages.hist-tab == 2: Btn { text: @tr("Check again"); icon: @image-url("../icons/restart.svg"); clicked => { Pages.refresh-findings(); } }
+        if Pages.hist-tab < 2: HorizontalLayout {
+            spacing: 9px;
+            VerticalLayout { alignment: center; Label { text: @tr("Record"); overflow: clip; horizontal-stretch: 0; } }
+            VerticalLayout { alignment: center; Toggle { name: @tr("Record history"); on: Pages.recording; toggled(v) => { Pages.set-recording(v); } } }
+        }
+    }
+    if Pages.hist-tab < 2 && Pages.hist.length == 0: Panel {
+        vertical-stretch: 1;
+        Empty {
+            icon: @image-url("../icons/history.svg");
+            title: Pages.hist-loading ? @tr("Loading…") : Pages.recording ? @tr("Nothing recorded in this time range yet") : @tr("Recording is off");
+            note: Pages.recording ? @tr("A new sample is saved every ten seconds.") : @tr("Turn on Record to save performance over days. Everything stays on this computer.");
+        }
+    }
+    if Pages.hist-tab == 0 && Pages.hist.length > 0: ScrollView {
+        vertical-stretch: 1;
+        property <int> per: self.width > 900px ? 2 : 1;
+        property <length> gh: 200px;
+        horizontal-scrollbar-policy: always-off;
+        content-width: self.visible-width;
+        content-height: ceil(Pages.hist.length / self.per) * (self.gh + 12px);
+        for g[i] in Pages.hist: Panel {
+            x: mod(i, parent.per) * (parent.visible-width) / parent.per;
+            y: floor(i / parent.per) * (parent.gh + 12px);
+            width: parent.visible-width / parent.per - 12px;
+            height: parent.gh;
+            VerticalLayout {
+                padding: 14px;
+                spacing: 8px;
+                HorizontalLayout {
+                    spacing: 16px;
+                    Label { text: g.title; font-weight: 600; horizontal-stretch: 1; min-width: 0; }
+                    Dim { text: @tr("Average {}", g.average); }
+                    Dim { text: @tr("Peak {}", g.peak); color: Theme.text; }
+                }
+                Rectangle {
+                    vertical-stretch: 1;
+                    clip: true;
+                    border-width: 1px;
+                    border-color: Theme.grid;
+                    for k in 3: Rectangle { y: (k + 1) * parent.height / 4; height: 1px; background: Theme.grid; }
+                    Path { width: 100%; height: 100%; viewbox-width: self.width / 1px; viewbox-height: self.height / 1px; fill: g.color.with-alpha(0.22); commands: Pages.hist-line(g.id, self.width / 1px, self.height / 1px, true, Pages.hist-rev); }
+                    Path { width: 100%; height: 100%; viewbox-width: self.width / 1px; viewbox-height: self.height / 1px; stroke: g.color; stroke-width: 1.4px; commands: Pages.hist-line(g.id, self.width / 1px, self.height / 1px, false, Pages.hist-rev); }
+                    Dim { x: 7px; y: 4px; text: g.top; }
+                }
+                HorizontalLayout { Dim { text: Pages.hist-from; horizontal-stretch: 1; } Dim { text: Pages.hist-to; } }
+            }
+        }
+    }
+    if Pages.hist-tab == 1 && Pages.hist.length > 0: VerticalLayout {
+        vertical-stretch: 1;
+        spacing: 9px;
+        Dim { text: Pages.data-use; font-size: Theme.fs; }
+        Panel { vertical-stretch: 1; clip: true; VerticalLayout { padding: 1px; Table { table: "apps"; rows: Tables.apps; cols: Tables.apps-cols; name-title: @tr("Application"); } } }
+    }
+    if Pages.hist-tab == 2: ScrollView {
+        vertical-stretch: 1;
+        horizontal-scrollbar-policy: always-off;
+        content-width: self.visible-width;
+        content-height: fl.preferred-height;
+        fl := VerticalLayout {
+            width: parent.visible-width - 14px;
+            x: 0;
+            alignment: start;
+            spacing: 8px;
+            for f in Pages.findings: Panel {
+                HorizontalLayout {
+                    padding: 15px;
+                    spacing: 13px;
+                    VerticalLayout { alignment: start; Icon { size: 20px; source: f.level == 0 ? @image-url("../icons/check.svg") : f.level == 1 ? @image-url("../icons/info.svg") : @image-url("../icons/warn.svg"); tint: f.level == 0 ? Theme.good : f.level == 1 ? Theme.link : Theme.warn; } }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 3px;
+                        Label { text: f.title; font-weight: 600; }
+                        Dim { text: f.evidence; font-size: Theme.fs; wrap: word-wrap; }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component AlertsPage inherits Page {
+    title: @tr("Alerts");
+    note: @tr("Get a message when something stays past a limit. One message is sent when it starts, then the alert rests.");
+    HorizontalLayout { alignment: start; Btn { icon: @image-url("../icons/plus.svg"); text: @tr("New alert"); look: Look.primary; clicked => { Pages.rule-edit(-1); } } }
+    HorizontalLayout {
+        spacing: 14px;
+        vertical-stretch: 1;
+        ScrollView {
+            horizontal-stretch: 3;
+            horizontal-scrollbar-policy: always-off;
+            content-width: self.visible-width;
+            content-height: al.preferred-height;
+            al := VerticalLayout {
+                width: parent.visible-width - 12px;
+                x: 0;
+                alignment: start;
+                spacing: 8px;
+                if Pages.rules.length == 0: Dim { text: @tr("There are no alerts yet."); font-size: Theme.fs; }
+                for r[i] in Pages.rules: Panel {
+                    border-color: r.active ? Theme.danger : Theme.border;
+                    HorizontalLayout {
+                        padding: 13px;
+                        spacing: 12px;
+                        VerticalLayout { alignment: center; Toggle { name: r.name; on: r.on; toggled(v) => { Pages.rule-toggle(i, v); } } }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 2px;
+                            Label { text: r.name; font-weight: 600; min-width: 0; }
+                            Dim { text: r.active ? @tr("Active now. {}", r.text) : r.text; color: r.active ? Theme.danger : Theme.dim; wrap: word-wrap; }
+                        }
+                        VerticalLayout { alignment: center; IconBtn { icon: @image-url("../icons/edit.svg"); tip: @tr("Edit"); clicked => { Pages.rule-edit(i); } } }
+                        VerticalLayout { alignment: center; IconBtn { icon: @image-url("../icons/trash.svg"); tip: @tr("Delete"); clicked => { Pages.rule-remove(i); } } }
+                    }
+                }
+            }
+        }
+        Panel {
+            horizontal-stretch: 0;
+            width: clamp(root.width * 0.34, 240px, 420px);
+            VerticalLayout {
+                padding: 15px;
+                spacing: 10px;
+                HorizontalLayout {
+                    Label { text: @tr("Alert history"); font-weight: 600; horizontal-stretch: 1; }
+                    Btn { text: @tr("Clear"); look: Look.ghost; enabled: Pages.events.length > 0; clicked => { Pages.clear-events(); } }
+                }
+                if Pages.events.length == 0: Dim { text: @tr("Nothing has triggered an alert."); vertical-stretch: 1; vertical-alignment: top; }
+                if Pages.events.length > 0: ScrollView {
+                    horizontal-scrollbar-policy: always-off;
+                    content-width: self.visible-width;
+                    content-height: el.preferred-height;
+                    el := VerticalLayout {
+                        width: parent.visible-width - 10px;
+                        x: 0;
+                        alignment: start;
+                        spacing: 11px;
+                        for e in Pages.events: VerticalLayout {
+                            Label { text: e.name; }
+                            Dim { text: e.text; wrap: word-wrap; }
+                            Dim { text: e.time; }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,295 @@
+// The contract between the interface and the Rust side.
+export struct Series { src: string, color: color, name: string }
+export struct TileData {
+    id: int, kind: int, title: string, color: color,
+    x: int, y: int, w: int, h: int,
+    // "metric|seconds|min|max|metrics sharing the scale"
+    src: string, metrics: [string], series: [Series],
+    line: float, fill: float, every: int, seconds: int,
+    missing: string,
+}
+export struct Cell { text: string, heat: float, dim: bool }
+export struct Row {
+    key: string, name: string, icon: image, depth: int, group: bool, open: bool,
+    selected: bool, pinned: bool, state: string, cells: [Cell],
+}
+export struct Column { id: string, title: string, x: length, w: length, left: bool, total: string }
+export struct MenuLine { id: string, title: string, enabled: bool, checked: bool }
+export struct Kv { k: string, v: string }
+export struct Section { title: string, icon: image, summary: string, open: bool, rows: [Kv] }
+export struct Card { id: string, title: string, sub: string, src: string, metric: string, color: color }
+export struct PerfGraph { metrics: [string], title: string, series: [Series], src: string }
+export struct TopItem { name: string, value: string, part: float, icon: image }
+export struct LibItem { id: string, name: string, device: string, cat: string, value: string, missing: string, head: bool }
+export struct AlertRow { name: string, text: string, on: bool, active: bool }
+export struct EventRow { time: string, name: string, text: string }
+export struct FindingRow { level: int, title: string, evidence: string }
+export struct HistGraph { id: string, title: string, color: color, average: string, peak: string, top: string }
+export struct Pick { id: string, name: string, on: bool }
+
+export global Api {
+    // Counts readings. Everything live depends on it, so nothing redraws in between.
+    in property <int> tick;
+    in-out property <int> page;
+    in-out property <string> search;
+    in property <bool> paused;
+    in property <bool> maximized;
+    in-out property <bool> sidebar-small;
+    in property <string> toast;
+    in property <string> toast-action;
+    in property <int> alerts-active;
+    in property <string> alert-text;
+    callback toast-clicked();
+    callback toast-closed();
+    callback window(string);
+    callback go(int);
+    callback searched(string);
+    callback pause(bool);
+    callback open-mini();
+
+    pure callback text(string, int) -> string;
+    pure callback part(string, int) -> float;
+    pure callback line(string, float, float, int) -> string;
+    pure callback area(string, float, float, int) -> string;
+    pure callback bars(string, float, float, int) -> string;
+    pure callback axis(string, int, int) -> string;
+    pure callback probe(string, float, int) -> string;
+    pure callback warned(int, int) -> bool;
+    pure callback arc(float) -> string;
+    in property <[string]> cores;
+}
+
+export global Grid {
+    in property <[TileData]> tiles;
+    in property <[string]> layouts;
+    in-out property <int> layout;
+    in property <bool> locked;
+    in property <bool> custom;
+    in-out property <bool> editing;
+    in property <int> selected: -1;
+    // Rows that should fit the window; held still while customizing so tiles do not rescale.
+    in property <int> rows: 40;
+    in property <int> bottom: 40;
+    // Row that should be in view, after a tile was added there.
+    in-out property <int> reveal: -1;
+    in property <bool> can-undo;
+    in property <bool> can-redo;
+    in property <bool> dragging;
+    in property <TileData> ghost;
+    in property <length> ghost-dx;
+    in property <length> ghost-dy;
+    // 0 normal, 1 can be moved, 2 being moved, 3 resize corner
+    in property <int> cursor;
+    in property <[TopItem]> top-cpu;
+    in property <[TopItem]> top-mem;
+    in property <[TopItem]> top-gpu;
+    callback pick-layout(int);
+    callback edit();
+    callback done();
+    callback cancel();
+    callback undo();
+    callback redo();
+    callback add();
+    callback open(int);
+    callback resized(length);
+    // Pointer in the edit layer: position, column pitch, row pitch.
+    callback down(length, length, length, length);
+    callback move(length, length, length, length);
+    callback up();
+    callback key(string);
+    callback menu(int, string);
+    pure callback at(length, length, length, length) -> int;
+}
+
+export global Tables {
+    in property <[Row]> procs;
+    in property <[Column]> procs-cols;
+    in property <[Row]> details;
+    in property <[Column]> details-cols;
+    in property <[Row]> users;
+    in property <[Column]> users-cols;
+    in property <[Row]> services;
+    in property <[Column]> services-cols;
+    in property <[Row]> startup;
+    in property <[Column]> startup-cols;
+    in property <[Row]> apps;
+    in property <[Column]> apps-cols;
+
+    in property <string> sort-col;
+    in property <bool> sort-down;
+    in property <int> count;
+    in property <int> selected;
+    in property <int> cursor: -1;
+    in-out property <int> view;
+    in-out property <bool> kernel;
+    in property <[MenuLine]> menu1;
+    in property <[MenuLine]> menu2;
+    in property <[MenuLine]> menu3;
+    in property <[MenuLine]> prio;
+    in property <[MenuLine]> col-menu;
+
+    callback sort(string, string);
+    callback size(string, string, length);
+    callback shift(string, string, length);
+    callback show-column(string, string);
+    callback columns(string);
+    callback press(string, int, bool, bool, bool);
+    callback toggle(string, int);
+    callback open(string, int);
+    callback key(string, string);
+    callback act(string, string);
+    callback set-view(int);
+    callback set-kernel(bool);
+}
+
+export global Pages {
+    in property <[Card]> cards;
+    in-out property <int> card;
+    in property <string> perf-title;
+    in property <string> perf-sub;
+    in property <[PerfGraph]> graphs;
+    in property <[Kv]> live;
+    in property <[Kv]> facts;
+    in property <[string]> spans;
+    in-out property <int> span: 1;
+    callback pick-card(int);
+    callback pick-span(int);
+
+    in property <[Section]> hardware;
+    callback toggle-section(int);
+    callback hardware-copy();
+    callback hardware-export();
+    callback hardware-refresh();
+
+    in property <int> svc-filter;
+    in property <string> svc-name;
+    in property <bool> svc-active;
+    in property <bool> svc-enabled;
+    in property <bool> svc-can-enable;
+    in property <[Kv]> svc-facts;
+    in property <string> svc-log;
+    in property <bool> busy;
+    in property <string> error;
+    callback pick-svc-filter(int);
+    callback svc(string);
+    callback refresh();
+
+    in property <bool> start-any;
+    in property <bool> start-on;
+    in property <bool> start-can-remove;
+    in property <string> start-note;
+    callback start-toggle();
+    callback start-add(string, string) -> string;
+    callback start-remove();
+
+    in property <bool> recording;
+    in property <string> record-note;
+    in property <[HistGraph]> hist;
+    in property <int> hist-rev;
+    in-out property <int> hist-span: 1;
+    in property <string> hist-from;
+    in property <string> hist-to;
+    in property <bool> hist-loading;
+    in property <string> data-use;
+    in property <[FindingRow]> findings;
+    in-out property <int> hist-tab;
+    callback set-recording(bool);
+    callback pick-hist-span(int);
+    callback export(string);
+    callback clear-history();
+    callback refresh-findings();
+    pure callback hist-line(string, float, float, bool, int) -> string;
+
+    in property <[AlertRow]> rules;
+    in property <[EventRow]> events;
+    callback rule-toggle(int, bool);
+    callback rule-edit(int);
+    callback rule-remove(int);
+    callback clear-events();
+}
+
+export global Dialog {
+    // "", confirm, run, affinity, props, tile, library, name, rule, metrics
+    in-out property <string> kind;
+    in-out property <string> title;
+    in-out property <string> body;
+    in-out property <string> ok;
+    in-out property <bool> danger;
+    in-out property <string> error;
+    in-out property <string> input;
+    in-out property <string> input2;
+    in-out property <bool> flag;
+    in-out property <[bool]> cpus;
+    in-out property <[Kv]> facts;
+    in-out property <[LibItem]> library;
+    in-out property <[Pick]> picks;
+    callback accept();
+    callback close();
+    callback set-cpu(int, bool);
+    callback filter(string);
+    callback choose(string);
+
+    // Tile settings
+    in-out property <int> t-kind;
+    in property <[string]> t-kinds;
+    in-out property <color> t-color;
+    in-out property <bool> t-auto;
+    in-out property <int> t-span;
+    in-out property <int> t-every;
+    in-out property <string> t-min;
+    in-out property <string> t-max;
+    in-out property <string> t-warn;
+    in-out property <string> t-unit;
+    in-out property <float> t-line;
+    in-out property <float> t-fill;
+    in-out property <bool> t-graph;
+    callback t-colored(string);
+
+    // Alert rule
+    in-out property <bool> r-above;
+    in-out property <string> r-value;
+    in-out property <string> r-unit;
+    in-out property <string> r-secs;
+    in-out property <string> r-cool;
+    in-out property <bool> r-notify;
+    in-out property <bool> r-sound;
+    in-out property <int> r-type;
+    in-out property <string> r-metric;
+    in-out property <string> r-proc;
+    callback r-pick();
+    callback r-changed();
+}
+
+export global Prefs {
+    in-out property <int> theme;
+    in-out property <float> scale: 100;
+    in-out property <float> font: 13;
+    in-out property <bool> compact;
+    in-out property <float> radius: 8;
+    in-out property <bool> motion: true;
+    in-out property <int> interval;
+    in-out property <int> slow;
+    in-out property <int> keep;
+    in-out property <int> temp;
+    in-out property <int> netunit;
+    in-out property <int> background;
+    in-out property <string> ping;
+    in-out property <bool> autostart;
+    in-out property <bool> start-min;
+    in-out property <bool> min-tray;
+    in-out property <bool> close-tray;
+    in-out property <bool> restore;
+    in-out property <bool> remember;
+    in-out property <bool> confirm;
+    in-out property <int> days;
+    in property <[Series]> colors;
+    in property <[Pick]> sensors;
+    in property <string> version;
+    in property <string> path;
+    // Some setting changed; the Rust side reads them all.
+    callback changed();
+    callback accent(string);
+    callback color(string, string);
+    callback sensor(string, bool);
+    callback do(string);
+}

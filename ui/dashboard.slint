@@ -1,0 +1,367 @@
+import { Theme } from "theme.slint";
+import { Label, Dim, Icon, Press, IconBtn, Btn, Look, Panel, Choice } from "widgets.slint";
+import { Graph, Meter, Gauge } from "graph.slint";
+import { Table } from "table.slint";
+import { ProcBar } from "procbar.slint";
+import { ScrollView } from "std-widgets.slint";
+import { Api, Grid, TileData, Tables, TopItem } from "api.slint";
+
+component TopList inherits Rectangle {
+    in property <[TopItem]> items;
+    in property <color> tint;
+    property <length> rh: Theme.fs * 2.2;
+    clip: true;
+    if items.length == 0: Dim { text: @tr("No application is using it right now"); }
+    for t[i] in items: Rectangle {
+        visible: (i + 1) * root.rh <= root.height;
+        y: i * root.rh;
+        height: root.rh;
+        HorizontalLayout {
+            spacing: 9px;
+            VerticalLayout { alignment: center; Rectangle { width: 18px; height: 18px; if t.icon.width > 0: Image { source: t.icon; width: 18px; height: 18px; } if t.icon.width <= 0: Icon { source: @image-url("icons/processes.svg"); size: 16px; tint: Theme.dim; } } }
+            Label { text: t.name; horizontal-stretch: 2; min-width: 0; preferred-width: 90px; }
+            VerticalLayout { alignment: center; horizontal-stretch: 3; Rectangle { height: 6px; border-radius: 3px; background: Theme.soft; Rectangle { x: 0; width: parent.width * clamp(t.part, 0, 1); border-radius: 3px; background: root.tint; } } }
+            Label { text: t.value; min-width: Theme.fs * 5; horizontal-alignment: right; overflow: clip; }
+        }
+    }
+}
+
+export component Tile inherits Rectangle {
+    in property <TileData> d;
+    in property <bool> editing;
+    in property <bool> selected;
+    in property <bool> floating;
+    property <int> tick: d.every > 1 ? floor(Api.tick / d.every) : Api.tick;
+    property <bool> warn: d.kind != 8 && Api.warned(d.id, tick);
+    property <color> tint: warn ? Theme.danger : d.color;
+    property <bool> multi: d.kind == 6;
+    // Content shrinks before it disappears.
+    property <bool> low: self.height < 130px;
+    property <length> lead: editing ? 44px : 16px;
+    callback menu(length, length);
+    callback open();
+
+    border-radius: Theme.radius;
+    background: Theme.panel;
+    border-width: selected || floating ? 2px : 1px;
+    border-color: selected || floating ? Theme.accent : warn ? Theme.danger : Theme.border;
+    clip: true;
+    accessible-role: groupbox;
+    accessible-label: d.title;
+
+    if d.kind == 8: VerticalLayout {
+        padding: 1px;
+        ProcBar { title: root.d.title; lead: root.lead; dots: true; menu(x, y) => { root.menu(x, y); } }
+        Table { table: "procs"; rows: Tables.procs; cols: Tables.procs-cols; empty: @tr("No process matches your search"); }
+    }
+    if d.kind != 8: TouchArea {
+        enabled: !root.editing;
+        mouse-cursor: pointer;
+        clicked => { root.open(); }
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
+                root.menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
+    }
+    if d.kind != 8: VerticalLayout {
+        padding-top: root.low ? 8px : 12px;
+        padding-bottom: root.low ? 9px : Theme.pad;
+        padding-left: 16px;
+        padding-right: 14px;
+        spacing: root.low ? 4px : 8px;
+        HorizontalLayout {
+            spacing: 10px;
+            padding-left: root.lead - 16px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 2px;
+                alignment: start;
+                Label { text: root.d.title; font-size: Theme.h3; font-weight: 600; min-width: 0; }
+                Dim { text: Api.text("sub:" + root.d.id, root.tick); font-size: Theme.fs; overflow: elide; min-width: 0; }
+            }
+            if root.d.missing == "" && root.d.kind != 4 && root.d.kind < 7 && (root.d.kind != 5 || root.d.metrics.length > 1): VerticalLayout {
+                spacing: 2px;
+                alignment: start;
+                if !root.multi && root.d.kind != 5: Text {
+                    text: Api.text(root.d.metrics[0], root.tick);
+                    color: Theme.dark ? root.tint : root.tint.darker(0.5);
+                    font-size: Theme.fs + (root.low ? 7px : 9px);
+                    font-weight: 600;
+                    horizontal-alignment: right;
+                }
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 9px;
+                    for m[i] in root.d.metrics: HorizontalLayout {
+                        spacing: 5px;
+                        if (root.multi || i > 0) && i < 4: HorizontalLayout {
+                            spacing: 5px;
+                            if !root.multi && i > 1: Rectangle { width: 1px; background: Theme.border; }
+                            if root.multi && (m == "net.down" || m == "net.up"): VerticalLayout { alignment: center; Icon { source: m == "net.down" ? @image-url("icons/arrow-down.svg") : @image-url("icons/arrow-up.svg"); size: 15px; tint: root.tint; } }
+                            if root.multi && m != "net.down" && m != "net.up": VerticalLayout { alignment: center; Rectangle { width: 9px; height: 9px; border-radius: 2px; background: root.d.series[i].color; } }
+                            Label { text: (i > 0 || root.multi) ? Api.text(m, root.tick) : ""; overflow: clip; }
+                        }
+                    }
+                }
+            }
+            if !root.editing: VerticalLayout {
+                alignment: start;
+                IconBtn { icon: @image-url("icons/dots.svg"); size: 26px; tip: @tr("Tile options"); clicked => { root.menu(self.absolute-position.x, self.absolute-position.y + self.height); } }
+            }
+            if root.editing: Rectangle { width: 26px; }
+        }
+        body := Rectangle {
+            vertical-stretch: 1;
+            min-height: 0;
+            clip: root.d.kind == 9 || root.d.kind == 5;
+            if root.d.missing != "": Dim { width: 100%; text: @tr("Not available. {}.", root.d.missing); wrap: word-wrap; horizontal-alignment: center; font-size: Theme.fs; }
+            if root.d.missing == "" && (root.d.kind <= 2 || root.d.kind == 6) && self.height > 24px: Graph {
+                width: 100%; height: 100%;
+                series: root.d.series; src: root.d.src; tick: root.tick; mode: root.d.kind;
+                line: root.d.line; fill: root.d.fill; hoverable: !root.editing;
+                columns: root.width > 480px ? 12 : 10;
+            }
+            if root.d.missing == "" && root.d.kind == 3: VerticalLayout {
+                alignment: center;
+                spacing: 12px;
+                for m[i] in root.d.metrics: Meter {
+                    // Only percentages can fill a meter; other values stay as text above.
+                    property <float> p: Api.part(m, root.tick);
+                    visible: p >= 0;
+                    height: p >= 0 ? clamp(body.height * 0.24, 10px, 34px) : 0px;
+                    part: p;
+                    tint: i == 0 ? root.tint : root.d.series[i].color;
+                }
+            }
+            if root.d.missing == "" && root.d.kind == 4: Gauge { width: 100%; height: 100%; part: max(0, Api.part(root.d.src, root.tick)); tint: root.tint; text: Api.text(root.d.metrics[0], root.tick); }
+            if root.d.missing == "" && root.d.kind == 5: Text { text: Api.text(root.d.metrics[0], root.tick); color: Theme.dark ? root.tint : root.tint.darker(0.5); font-weight: 600; font-size: clamp(min(body.height * 0.55, body.width / max(4, self.text.character-count) * 1.5), 14px, 52px); }
+            if root.d.kind == 7: Rectangle {
+                property <int> n: Api.cores.length;
+                property <int> per: n <= 4 ? max(1, n) : root.width > root.height * 2 && n >= 8 ? min(8, n) : 4;
+                property <int> lines: max(1, ceil(n / per));
+                for c[i] in Api.cores: Rectangle {
+                    x: mod(i, parent.per) * (parent.width + 6px) / parent.per;
+                    y: floor(i / parent.per) * (parent.height + 6px) / parent.lines;
+                    width: (parent.width + 6px) / parent.per - 6px;
+                    height: (parent.height + 6px) / parent.lines - 6px;
+                    Graph {
+                        width: 100%; height: 100%;
+                        series: [{ src: c + "|" + root.d.seconds + "|0|100|", color: root.d.color, name: "" }];
+                        src: c + "|" + root.d.seconds + "|0|100|"; tick: root.tick; labels: false; columns: 1; fill: root.d.fill; line: 1.2; hoverable: !root.editing;
+                    }
+                    if self.height > 30px: Dim { x: 5px; y: 3px; text: Api.text(c, root.tick); }
+                }
+            }
+            if root.d.kind == 9: TopList {
+                items: root.d.metrics[0] == "top.gpu" ? Grid.top-gpu : root.d.metrics[0] == "top.mem" ? Grid.top-mem : Grid.top-cpu;
+                tint: root.d.color;
+            }
+        }
+    }
+    if editing: Icon { x: 14px; y: 14px; source: @image-url("icons/grip.svg"); size: 18px; tint: Theme.text; }
+    if editing: Icon { x: parent.width - 36px; y: 14px; source: @image-url("icons/dots.svg"); size: 20px; tint: Theme.text; }
+    if editing: Icon { x: parent.width - 21px; y: parent.height - 21px; source: @image-url("icons/resize.svg"); size: 18px; tint: Theme.text; }
+}
+
+export component Overview inherits VerticalLayout {
+    property <length> inset: Theme.compact ? 14px : 18px;
+    padding: inset;
+    padding-right: 0;
+    padding-bottom: 6px;
+    spacing: Theme.compact ? 10px : 14px;
+    HorizontalLayout {
+        // Same height with and without the hint, so tiles stay put when customizing starts.
+        height: Theme.h1 * 1.25 + Theme.fs * 1.6;
+        padding-right: root.inset;
+        spacing: 9px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            HorizontalLayout {
+                spacing: 18px;
+                alignment: start;
+                Text { text: @tr("Overview"); font-size: Theme.h1; font-weight: 700; color: Theme.text; }
+                VerticalLayout {
+                    alignment: center;
+                    HorizontalLayout {
+                        spacing: 7px;
+                        VerticalLayout { alignment: center; Rectangle { width: 9px; height: 9px; border-radius: 4.5px; background: Api.paused ? Theme.warn : Theme.good; } }
+                        Label { text: Api.paused ? @tr("Paused") : @tr("Live"); overflow: clip; }
+                    }
+                }
+            }
+            if Grid.editing: Dim { text: @tr("Drag tiles to rearrange  •  Use the corner to resize"); font-size: Theme.fs; }
+        }
+        if Grid.editing: HorizontalLayout {
+            horizontal-stretch: 0;
+            spacing: 9px;
+            VerticalLayout { alignment: center; IconBtn { icon: @image-url("icons/undo.svg"); size: 34px; tip: @tr("Undo (Ctrl+Z)"); enabled: Grid.can-undo; clicked => { Grid.undo(); } } }
+            VerticalLayout { alignment: center; IconBtn { icon: @image-url("icons/redo.svg"); size: 34px; tip: @tr("Redo (Ctrl+Y)"); enabled: Grid.can-redo; clicked => { Grid.redo(); } } }
+            VerticalLayout { alignment: center; horizontal-stretch: 0; Btn { icon: @image-url("icons/plus.svg"); text: @tr("Add tile"); clicked => { Grid.add(); } } }
+            VerticalLayout { alignment: center; horizontal-stretch: 0; Btn { text: @tr("Cancel"); clicked => { Grid.cancel(); } } }
+            VerticalLayout { alignment: center; horizontal-stretch: 0; Btn { icon: @image-url("icons/check.svg"); text: @tr("Done"); look: Look.primary; clicked => { Grid.done(); } } }
+        }
+        if !Grid.editing: HorizontalLayout {
+            horizontal-stretch: 0;
+            spacing: 9px;
+            VerticalLayout { alignment: center; Choice { width: 200px; icon: Grid.locked ? @image-url("icons/lock.svg") : @image-url("icons/tile.svg"); items: Grid.layouts; index: Grid.layout; name: @tr("Layout"); picked(i) => { Grid.pick-layout(i); } } }
+            VerticalLayout {
+                alignment: center;
+                IconBtn {
+                    icon: @image-url("icons/dots.svg"); size: 34px; tip: @tr("Layout options");
+                    clicked => { lm.show({ x: self.absolute-position.x - lm.absolute-position.x, y: self.absolute-position.y + self.height - lm.absolute-position.y }); }
+                }
+            }
+            VerticalLayout { alignment: center; horizontal-stretch: 0; Btn { icon: @image-url("icons/sliders.svg"); text: @tr("Customize"); clicked => { Grid.edit(); } } }
+        }
+    }
+    area := Rectangle {
+        vertical-stretch: 1;
+        property <length> gap: Theme.gap;
+        property <length> w: max(200px, self.width - root.inset);
+        changed w => { Grid.resized(self.w); }
+        init => { Grid.resized(self.w); }
+        property <length> pitch-x: (w + gap) / 12;
+        // Rows stretch so a layout that nearly fits fills the window exactly.
+        property <length> fit: (self.height - 8px + gap) / max(1, Grid.rows);
+        property <length> pitch-y: clamp(fit, Theme.compact ? 15px : 17px, 26px);
+        property <length> bottom: Grid.bottom * pitch-y;
+
+        sv := ScrollView {
+            width: 100%;
+            height: 100%;
+            content-width: area.width;
+            content-height: max(self.visible-height, area.bottom + (Grid.editing ? 120px : 0px));
+            horizontal-scrollbar-policy: always-off;
+            mouse-drag-pan-enabled: false;
+            for t in Grid.tiles: Tile {
+                d: t;
+                editing: Grid.editing;
+                selected: Grid.editing && Grid.selected == t.id;
+                opacity: Grid.dragging && Grid.selected == t.id ? 0 : 1;
+                x: t.x * area.pitch-x;
+                y: t.y * area.pitch-y;
+                width: t.w * area.pitch-x - area.gap;
+                height: t.h * area.pitch-y - area.gap;
+                animate x, y { duration: Grid.editing ? Theme.slide : 0ms; easing: ease-out; }
+                animate width, height { duration: Grid.editing ? Theme.slide : 0ms; easing: ease-out; }
+                open => { Grid.open(t.id); }
+                menu(x, y) => { tm.id = t.id; tm.show({ x: x - tm.absolute-position.x, y: y - tm.absolute-position.y }); }
+            }
+            edit := TouchArea {
+                x: 0; y: 0;
+                visible: Grid.editing;
+                enabled: Grid.editing;
+                width: area.w;
+                height: sv.content-height;
+                mouse-cursor: Grid.cursor == 3 ? MouseCursor.nwse-resize : Grid.cursor == 2 ? MouseCursor.grabbing : Grid.cursor == 1 ? MouseCursor.grab : MouseCursor.default;
+                moved => { Grid.move(self.mouse-x, self.mouse-y, area.pitch-x, area.pitch-y); }
+                changed mouse-x => { if (!self.pressed) { Grid.move(self.mouse-x, self.mouse-y, area.pitch-x, area.pitch-y); } }
+                changed mouse-y => { if (!self.pressed) { Grid.move(self.mouse-x, self.mouse-y, area.pitch-x, area.pitch-y); } }
+                pointer-event(e) => {
+                    if (e.kind == PointerEventKind.down) {
+                        keys.focus();
+                        // -1: nothing, otherwise a tile whose options were asked for
+                        tm.id = Grid.at(self.mouse-x, self.mouse-y, area.pitch-x, area.pitch-y);
+                        if (e.button == PointerEventButton.right || tm.id < 0) {
+                            if (tm.id < 0) { tm.id = -tm.id; }
+                            if (tm.id != 1000000) { tm.show({ x: self.absolute-position.x + self.mouse-x - tm.absolute-position.x, y: self.absolute-position.y + self.mouse-y - tm.absolute-position.y }); }
+                        } else {
+                            Grid.down(self.mouse-x, self.mouse-y, area.pitch-x, area.pitch-y);
+                        }
+                    }
+                    if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) { Grid.up(); }
+                }
+                // Scroll while a tile is held at the edge of the view.
+                Timer {
+                    interval: 30ms;
+                    running: Grid.dragging;
+                    triggered => {
+                        if (edit.mouse-y + sv.content-y > sv.visible-height - 30px) { sv.content-y = max(sv.visible-height - sv.content-height, sv.content-y - 12px); }
+                        if (edit.mouse-y + sv.content-y < 30px) { sv.content-y = min(0px, sv.content-y + 12px); }
+                    }
+                }
+            }
+            // Where the tile will land.
+            if Grid.dragging: Rectangle {
+                x: Grid.ghost.x * area.pitch-x;
+                y: Grid.ghost.y * area.pitch-y;
+                width: Grid.ghost.w * area.pitch-x - area.gap;
+                height: Grid.ghost.h * area.pitch-y - area.gap;
+                border-radius: Theme.radius;
+                border-width: 2px;
+                border-color: Theme.accent.with-alpha(0.7);
+                background: Theme.accent.with-alpha(0.12);
+            }
+            if Grid.dragging && edit.pressed: Tile {
+                d: Grid.ghost;
+                editing: true;
+                floating: true;
+                opacity: 0.94;
+                x: edit.mouse-x - Grid.ghost-dx;
+                y: edit.mouse-y - Grid.ghost-dy;
+                width: Grid.ghost.w * area.pitch-x - area.gap;
+                height: Grid.ghost.h * area.pitch-y - area.gap;
+            }
+        }
+        if Grid.tiles.length == 0: VerticalLayout {
+            alignment: center;
+            spacing: 12px;
+            Text { text: @tr("This layout has no tiles"); color: Theme.text; font-size: Theme.h3; font-weight: 600; horizontal-alignment: center; }
+            HorizontalLayout { alignment: center; Btn { icon: @image-url("icons/plus.svg"); text: @tr("Add tile"); look: Look.primary; clicked => { if (!Grid.editing) { Grid.edit(); } Grid.add(); } } }
+        }
+        keys := FocusScope {
+            width: 0; height: 0;
+            key-pressed(e) => {
+                if (!Grid.editing) { return reject; }
+                if (e.modifiers.control && e.text == "z") { Grid.undo(); return accept; }
+                if (e.modifiers.control && e.text == "y") { Grid.redo(); return accept; }
+                if (e.text == Key.Escape) { Grid.cancel(); return accept; }
+                if (e.text == Key.Delete) { Grid.key("delete"); return accept; }
+                if (e.text == Key.Tab) { Grid.key("next"); return accept; }
+                if (e.text == Key.LeftArrow) { Grid.key(e.modifiers.shift ? "narrower" : "left"); return accept; }
+                if (e.text == Key.RightArrow) { Grid.key(e.modifiers.shift ? "wider" : "right"); return accept; }
+                if (e.text == Key.UpArrow) { Grid.key(e.modifiers.shift ? "shorter" : "up"); return accept; }
+                if (e.text == Key.DownArrow) { Grid.key(e.modifiers.shift ? "taller" : "down"); return accept; }
+                reject
+            }
+        }
+        property <int> reveal: Grid.reveal;
+        changed reveal => {
+            if (self.reveal >= 0) {
+                sv.content-y = max(sv.visible-height - sv.content-height, min(0px, -self.reveal * self.pitch-y));
+                Grid.reveal = -1;
+            }
+        }
+        property <bool> editing: Grid.editing;
+        changed editing => { if (self.editing) { keys.focus(); } }
+        tm := ContextMenuArea {
+            property <int> id;
+            width: 0; height: 0;
+            Menu {
+                MenuItem { title: @tr("Open details"); activated => { Grid.open(tm.id); } }
+                MenuItem { title: @tr("Tile settings…"); activated => { Grid.menu(tm.id, "settings"); } }
+                MenuItem { title: @tr("Choose metrics…"); activated => { Grid.menu(tm.id, "metrics"); } }
+                MenuItem { title: @tr("Rename…"); activated => { Grid.menu(tm.id, "rename"); } }
+                MenuItem { title: @tr("Duplicate"); activated => { Grid.menu(tm.id, "duplicate"); } }
+                MenuSeparator { }
+                MenuItem { title: @tr("Remove"); activated => { Grid.menu(tm.id, "remove"); } }
+            }
+        }
+        lm := ContextMenuArea {
+            width: 0; height: 0;
+            Menu {
+                MenuItem { title: @tr("Save as new layout…"); activated => { Grid.menu(0, "save-as"); } }
+                MenuItem { title: @tr("Rename layout…"); enabled: Grid.custom; activated => { Grid.menu(0, "rename-layout"); } }
+                MenuItem { title: Grid.locked ? @tr("Unlock tile positions") : @tr("Lock tile positions"); activated => { Grid.menu(0, "lock"); } }
+                MenuItem { title: @tr("Reset layout"); enabled: !Grid.custom; activated => { Grid.menu(0, "reset"); } }
+                MenuSeparator { }
+                MenuItem { title: @tr("Import layout…"); activated => { Grid.menu(0, "import"); } }
+                MenuItem { title: @tr("Export layout…"); activated => { Grid.menu(0, "export"); } }
+                MenuSeparator { }
+                MenuItem { title: @tr("Delete layout"); enabled: Grid.custom; activated => { Grid.menu(0, "delete-layout"); } }
+            }
+        }
+    }
+}

@@ -1,0 +1,271 @@
+{
+  "name": "Hardware Diagnostics",
+  "locked": false,
+  "tiles": [
+    {
+      "id": 1,
+      "kind": "area",
+      "x": 0,
+      "y": 0,
+      "w": 4,
+      "h": 10,
+      "metrics": [
+        "cpu.temp"
+      ],
+      "title": "",
+      "color": "",
+      "seconds": 60,
+      "every": 1,
+      "min": null,
+      "max": null,
+      "line": 1.5,
+      "fill": 0.28,
+      "warn": null
+    },
+    {
+      "id": 2,
+      "kind": "multi",
+      "x": 4,
+      "y": 0,
+      "w": 4,
+      "h": 10,
+      "metrics": [
+        "gpu.temp",
+        "gpu.hotspot",
+        "gpu.memtemp"
+      ],
+      "title": "",
+      "color": "",
+      "seconds": 60,
+      "every": 1,
+      "min": null,
+      "max": null,
+      "line": 1.5,
+      "fill": 0.28,
+      "warn": null
+    },
+    {
+      "id": 3,
+      "kind": "area",
+      "x": 8,
+      "y": 0,
+      "w": 4,
+      "h": 10,
+      "metrics": [
+        "disk.sys.temp"
+      ],
+      "title": "",
+      "color": "",
+      "seconds": 60,
+      "every": 1,
+      "min": null,
+      "max": null,
+      "line": 1.5,
+      "fill": 0.28,
+      "warn": null
+    },
+    {
+      "id": 4,
+      "kind": "line",
+      "x": 0,
+      "y": 10,
+      "w": 4,
+      "h": 10,
+      "metrics": [
+        "cpu.freqmax",
+        "cpu.freq"
+      ],
+      "title": "",
+      "color": "",
+      "seconds": 60,
+      "every": 1,
+      "min": null,
+      "max": null,
+      "line": 1.5,
+      "fill": 0.28,
+      "warn": null
+    },
+    {
+      "id": 5,
+      "kind": "line",
+      "x": 4,
+      "y": 10,
+      "w": 4,
+      "h": 10,
+      "metrics": [
+        "gpu.clock",
+        "gpu.memclock"
+      ],
+      "title": "",
+      "color": "",
+      "seconds": 60,
+      "every": 1,
+      "min": null,
+      "max": null,
+      "line": 1.5,
+      "fill": 0.28,
+      "warn": null
+    },
+    {
+      "id": 6,
+      "kind": "area",
+      "x": 8,
+      "y": 10,
+      "w": 4,
+      "h": 10,
+      "metrics": [
+        "gpu.power",
+        "cpu.power"
+      ],
+      "title": "",
+      "color": "",
+      "seconds": 60,
+      "every": 1,
+      "min": null,
+      "max": null,
+      "line": 1.5,
+      "fill": 0.28,
+      "warn": null
+    },
+    {
+      "id": 7,
+      "kind": "cores",
+      "x": 0,
+      "y": 20,
+      "w": 6,
+      "h": 11,
+      "metrics": [
+        "cpu.threads"
+      ],
+      "title": "",
+      "color": "",
+      "seconds": 60,
+      "every": 1,
+      "min": null,
+      "max": null,
+      "line": 1.5,
+      "fill": 0.28,
+      "warn": null
+    },
+    {
+      "id": 8,
+      "kind": "line",
+      "x": 6,
+      "y": 20,
+      "w": 3,
+      "h": 11,
+      "metrics": [
+        "gpu.fan"
+      ],
+      "title": "",
+      "color": "",
+      "seconds": 60,
+      "every": 1,
+      "min": null,
+      "max": null,
+      "line": 1.5,
+      "fill": 0.28,
+      "warn": null
+    },
+    {
+      "id": 9,
+      "kind": "area",
+      "x": 9,
+      "y": 20,
+      "w": 3,
+      "h": 11,
+      "metrics": [
+        "mem.pressure"
+      ],
+      "title": "",
+      "color": "",
+      "seconds": 60,
+      "every": 1,
+      "min": null,
+      "max": null,
+      "line": 1.5,
+      "fill": 0.28,
+      "warn": null
+    },
+    {
+      "id": 10,
+      "kind": "number",
+      "x": 0,
+      "y": 31,
+      "w": 3,
+      "h": 5,
+      "metrics": [
+        "disk.sys.smart"
+      ],
+      "title": "",
+      "color": "",
+      "seconds": 60,
+      "every": 1,
+      "min": null,
+      "max": null,
+      "line": 1.5,
+      "fill": 0.28,
+      "warn": null
+    },
+    {
+      "id": 11,
+      "kind": "number",
+      "x": 3,
+      "y": 31,
+      "w": 3,
+      "h": 5,
+      "metrics": [
+        "disk.sys.latency"
+      ],
+      "title": "",
+      "color": "",
+      "seconds": 60,
+      "every": 1,
+      "min": null,
+      "max": null,
+      "line": 1.5,
+      "fill": 0.28,
+      "warn": null
+    },
+    {
+      "id": 12,
+      "kind": "number",
+      "x": 6,
+      "y": 31,
+      "w": 3,
+      "h": 5,
+      "metrics": [
+        "net.retrans"
+      ],
+      "title": "",
+      "color": "",
+      "seconds": 60,
+      "every": 1,
+      "min": null,
+      "max": null,
+      "line": 1.5,
+      "fill": 0.28,
+      "warn": null
+    },
+    {
+      "id": 13,
+      "kind": "number",
+      "x": 9,
+      "y": 31,
+      "w": 3,
+      "h": 5,
+      "metrics": [
+        "sys.uptime"
+      ],
+      "title": "",
+      "color": "",
+      "seconds": 60,
+      "every": 1,
+      "min": null,
+      "max": null,
+      "line": 1.5,
+      "fill": 0.28,
+      "warn": null
+    }
+  ]
+}

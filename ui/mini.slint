@@ -1,0 +1,85 @@
+import { Theme, Tip } from "theme.slint";
+import { Label, Dim, Icon, IconBtn } from "widgets.slint";
+import { Graph } from "graph.slint";
+import { Api } from "api.slint";
+
+export struct MiniItem { name: string, metric: string, src: string, color: color }
+
+export component MiniWindow inherits Window {
+    in property <[MiniItem]> items;
+    in property <bool> vertical: true;
+    in property <bool> graphs: true;
+    in property <bool> borderless: true;
+    in property <bool> top: true;
+    in property <length> fs: 13px;
+    in property <[bool]> shown;
+    in property <[string]> choices;
+    callback do(string);
+    callback metric(int);
+    title: "Umbrella Monitor Mini";
+    icon: @image-url("icons/logo.svg");
+    no-frame: borderless;
+    always-on-top: top;
+    background: Theme.panel;
+    default-font-family: "Inter";
+    preferred-width: 240px;
+    preferred-height: 200px;
+    min-width: 90px;
+    min-height: 30px;
+    ta := TouchArea {
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) { root.do("drag"); }
+            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) { m.show({ x: self.mouse-x, y: self.mouse-y }); }
+        }
+    }
+    Rectangle { border-width: root.borderless ? 1px : 0px; border-color: Theme.border; }
+    for it[i] in items: Rectangle {
+        property <int> n: max(1, root.items.length);
+        x: root.vertical ? 0px : i * root.width / self.n;
+        y: root.vertical ? i * root.height / self.n : 0px;
+        width: root.vertical ? root.width : root.width / self.n;
+        height: root.vertical ? root.height / self.n : root.height;
+        property <bool> tall: self.height > root.fs * 4;
+        // Low rows put the graph between name and value; when that is too narrow, only the text stays.
+        if root.graphs && (self.tall || self.width > root.fs * 15): Graph {
+            x: parent.tall ? 6px : root.fs * 8.6;
+            width: parent.width - self.x - (parent.tall ? 6px : root.fs * 5);
+            y: parent.tall ? root.fs * 2.1 : 5px;
+            height: parent.height - self.y - 5px;
+            labels: false; framed: false; hoverable: false; line: 1.2; fill: 0.2;
+            src: it.src; tick: Api.tick; series: [{ src: it.src, color: it.color, name: "" }];
+        }
+        HorizontalLayout {
+            y: parent.tall ? 3px : 0px;
+            height: parent.tall ? root.fs * 1.9 : parent.height;
+            padding-left: 9px; padding-right: 9px;
+            spacing: 8px;
+            Label { text: it.name; font-size: root.fs; color: Theme.dim; horizontal-stretch: 1; min-width: 0; }
+            Label { text: Api.text(it.metric, Api.tick); font-size: root.fs; font-weight: 600; color: Theme.dark ? it.color : it.color.darker(0.6); overflow: clip; }
+        }
+    }
+    // Always there, only shown on hover: pointing at it takes the hover away from the area below.
+    shut := IconBtn { x: parent.width - 24px; y: 3px; size: 20px; glyph: 14px; visible: root.borderless; opacity: ta.has-hover || self.hovered ? 1 : 0; background: Theme.raised; icon: @image-url("icons/close.svg"); name: @tr("Close"); clicked => { root.do("close"); } }
+    // Resize corner, needed without a frame.
+    if borderless: TouchArea {
+        x: parent.width - 14px; y: parent.height - 14px; width: 14px; height: 14px;
+        mouse-cursor: nwse-resize;
+        pointer-event(e) => { if (e.kind == PointerEventKind.down) { root.do("resize"); } }
+    }
+    m := ContextMenuArea {
+        width: 0; height: 0;
+        Menu {
+            Menu { title: @tr("Show"); for c[i] in root.choices: MenuItem { title: c; checkable: true; checked: root.shown[i]; activated => { root.metric(i); } } }
+            MenuItem { title: root.vertical ? @tr("Arrange side by side") : @tr("Arrange as a list"); activated => { root.do("flip"); } }
+            MenuItem { title: @tr("Show graphs"); checkable: true; checked: root.graphs; activated => { root.do("graphs"); } }
+            MenuItem { title: @tr("Larger text"); activated => { root.do("bigger"); } }
+            MenuItem { title: @tr("Smaller text"); activated => { root.do("smaller"); } }
+            MenuItem { title: @tr("Hide window frame"); checkable: true; checked: root.borderless; activated => { root.do("frame"); } }
+            MenuItem { title: @tr("Keep above other windows"); checkable: true; checked: root.top; activated => { root.do("top"); } }
+            MenuSeparator { }
+            MenuItem { title: @tr("New mini monitor"); activated => { root.do("new"); } }
+            MenuItem { title: @tr("Open Umbrella Monitor"); activated => { root.do("main"); } }
+            MenuItem { title: @tr("Close"); activated => { root.do("close"); } }
+        }
+    }
+}

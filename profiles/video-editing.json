@@ -1,0 +1,150 @@
+{
+  "name": "Video Editing",
+  "locked": false,
+  "tiles": [
+    {
+      "id": 1,
+      "kind": "area",
+      "x": 0,
+      "y": 0,
+      "w": 4,
+      "h": 11,
+      "metrics": [
+        "cpu.usage",
+        "cpu.freq",
+        "cpu.temp"
+      ],
+      "title": "",
+      "color": "",
+      "seconds": 60,
+      "every": 1,
+      "min": null,
+      "max": null,
+      "line": 1.5,
+      "fill": 0.28,
+      "warn": null
+    },
+    {
+      "id": 2,
+      "kind": "area",
+      "x": 4,
+      "y": 0,
+      "w": 4,
+      "h": 11,
+      "metrics": [
+        "gpu.usage",
+        "gpu.temp"
+      ],
+      "title": "",
+      "color": "",
+      "seconds": 60,
+      "every": 1,
+      "min": null,
+      "max": null,
+      "line": 1.5,
+      "fill": 0.28,
+      "warn": null
+    },
+    {
+      "id": 3,
+      "kind": "area",
+      "x": 8,
+      "y": 0,
+      "w": 4,
+      "h": 11,
+      "metrics": [
+        "gpu.video",
+        "gpu.power"
+      ],
+      "title": "",
+      "color": "",
+      "seconds": 60,
+      "every": 1,
+      "min": null,
+      "max": null,
+      "line": 1.5,
+      "fill": 0.28,
+      "warn": null
+    },
+    {
+      "id": 4,
+      "kind": "meter",
+      "x": 0,
+      "y": 11,
+      "w": 3,
+      "h": 9,
+      "metrics": [
+        "mem.usage"
+      ],
+      "title": "",
+      "color": "",
+      "seconds": 60,
+      "every": 1,
+      "min": null,
+      "max": null,
+      "line": 1.5,
+      "fill": 0.28,
+      "warn": null
+    },
+    {
+      "id": 5,
+      "kind": "meter",
+      "x": 3,
+      "y": 11,
+      "w": 3,
+      "h": 9,
+      "metrics": [
+        "gpu.vram",
+        "gpu.vramused"
+      ],
+      "title": "",
+      "color": "",
+      "seconds": 60,
+      "every": 1,
+      "min": null,
+      "max": null,
+      "line": 1.5,
+      "fill": 0.28,
+      "warn": null
+    },
+    {
+      "id": 6,
+      "kind": "multi",
+      "x": 6,
+      "y": 11,
+      "w": 6,
+      "h": 9,
+      "metrics": [
+        "disk.sys.read",
+        "disk.sys.write"
+      ],
+      "title": "",
+      "color": "",
+      "seconds": 60,
+      "every": 1,
+      "min": null,
+      "max": null,
+      "line": 1.5,
+      "fill": 0.28,
+      "warn": null
+    },
+    {
+      "id": 7,
+      "kind": "processes",
+      "x": 0,
+      "y": 20,
+      "w": 12,
+      "h": 20,
+      "metrics": [],
+      "title": "",
+      "color": "",
+      "seconds": 60,
+      "every": 1,
+      "min": null,
+      "max": null,
+      "line": 1.5,
+      "fill": 0.28,
+      "warn": null
+    }
+  ]
+}

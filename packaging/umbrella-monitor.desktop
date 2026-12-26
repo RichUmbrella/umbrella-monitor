@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Umbrella Monitor
+GenericName=System Monitor
+Comment=See what your computer is doing and manage running programs
+Exec=umbrella-monitor
+Icon=umbrella-monitor
+Terminal=false
+Categories=System;Monitor;
+Keywords=task manager;process;cpu;gpu;memory;performance;system monitor;
+StartupNotify=true
+StartupWMClass=umbrella-monitor

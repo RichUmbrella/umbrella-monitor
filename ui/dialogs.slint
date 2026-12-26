@@ -1,0 +1,138 @@
+import { Theme } from "theme.slint";
+import { Label, Dim, Icon, Press, IconBtn, Btn, Look, Panel, Field, Toggle, Tick, Choice, Segments, Slide, Swatches } from "widgets.slint";
+import { Facts } from "pages/pages.slint";
+import { ScrollView, ListView } from "std-widgets.slint";
+import { Dialog, Api } from "api.slint";
+
+component Line inherits HorizontalLayout {
+    in property <string> title;
+    spacing: 14px;
+    Label { text: root.title; width: Theme.fs * 11; }
+    @children
+}
+
+export component Dialogs inherits Rectangle {
+    background: #00000088;
+    property <string> k: Dialog.kind;
+    // Swallows clicks meant for the page below.
+    TouchArea { scroll-event => { accept } }
+    keys := FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Escape) { Dialog.close(); return accept; }
+            if (e.text == Key.Return && root.k != "rule" && root.k != "library" && root.k != "metrics") { Dialog.accept(); return accept; }
+            // Shortcuts of the window behind must not fire while a dialog is open.
+            if (e.modifiers.control) { return accept; }
+            reject
+        }
+        Rectangle {
+            width: min(root.width - 40px, root.k == "library" || root.k == "metrics" ? 660px : root.k == "tile" || root.k == "rule" || root.k == "props" ? 600px : 470px);
+            height: min(root.height - 40px, root.k == "library" || root.k == "metrics" ? 620px : box.preferred-height);
+            background: Theme.panel;
+            border-width: 1px;
+            border-color: Theme.border;
+            border-radius: Theme.radius;
+            clip: true;
+            accessible-role: groupbox;
+            accessible-label: Dialog.title;
+            box := VerticalLayout {
+                padding: 22px;
+                spacing: 15px;
+                HorizontalLayout {
+                    Text { text: Dialog.title; color: Theme.text; font-size: Theme.h2; font-weight: 600; horizontal-stretch: 1; wrap: word-wrap; vertical-alignment: center; }
+                    VerticalLayout { alignment: start; IconBtn { icon: @image-url("icons/close.svg"); name: @tr("Close"); clicked => { Dialog.close(); } } }
+                }
+                if Dialog.body != "": Text { text: Dialog.body; color: Theme.dim; font-size: Theme.fs; wrap: word-wrap; }
+
+                if root.k == "run": VerticalLayout {
+                    spacing: 12px;
+                    Field { placeholder: @tr("Program and options, for example: dolphin ~/Documents"); text <=> Dialog.input; init => { self.focus(); } edited => { Dialog.error = ""; } accepted => { Dialog.accept(); } }
+                    Tick { text: @tr("Run as administrator"); on <=> Dialog.flag; }
+                }
+                if root.k == "name": Field { placeholder: @tr("Name"); text <=> Dialog.input; init => { self.select(); } edited => { Dialog.error = ""; } accepted => { Dialog.accept(); } }
+                if root.k == "affinity": Rectangle {
+                    property <int> per: 4;
+                    height: ceil(Dialog.cpus.length / self.per) * (Theme.control * 0.85 + 4px);
+                    for c[i] in Dialog.cpus: Tick { x: mod(i, parent.per) * parent.width / parent.per; y: floor(i / parent.per) * (Theme.control * 0.85 + 4px); width: parent.width / parent.per; text: @tr("Thread {}", i); on: c; toggled(v) => { Dialog.set-cpu(i, v); } }
+                }
+                if root.k == "props": ScrollView {
+                    vertical-stretch: 1;
+                    preferred-height: pf.preferred-height + 4px;
+                    content-width: self.visible-width;
+                    content-height: pf.preferred-height;
+                    pf := Facts { rows: Dialog.facts; width: parent.visible-width - 10px; x: 0; }
+                }
+                if root.k == "tile": VerticalLayout {
+                    spacing: 11px;
+                    Line { title: @tr("Title"); Field { placeholder: @tr("Automatic"); text <=> Dialog.input; horizontal-stretch: 1; } }
+                    Line { title: @tr("Color"); Swatches { current: Dialog.t-color; allow-auto: true; auto: Dialog.t-auto; picked(c) => { Dialog.t-colored(c); } } }
+                    if Dialog.t-graph: Line { title: @tr("Display as"); Choice { items: Dialog.t-kinds; index <=> Dialog.t-kind; horizontal-stretch: 1; name: @tr("Display as"); } }
+                    if Dialog.t-graph: Line { title: @tr("Visible history"); Choice { items: [@tr("30 seconds"), @tr("1 minute"), @tr("5 minutes"), @tr("15 minutes"), @tr("1 hour"), @tr("24 hours, when recorded")]; index <=> Dialog.t-span; horizontal-stretch: 1; name: @tr("Visible history"); } }
+                    if Dialog.t-graph: Line { title: @tr("Redraw"); Choice { items: [@tr("With every reading"), @tr("Every 2nd reading"), @tr("Every 5th reading"), @tr("Every 10th reading")]; index <=> Dialog.t-every; horizontal-stretch: 1; name: @tr("Redraw"); } }
+                    if Dialog.t-graph: Line { title: @tr("Scale"); Field { placeholder: @tr("Lowest"); text <=> Dialog.t-min; horizontal-stretch: 1; } Field { placeholder: @tr("Highest"); text <=> Dialog.t-max; horizontal-stretch: 1; } Label { text: Dialog.t-unit; width: 44px; } }
+                    if Dialog.t-graph: Line { title: @tr("Turn red above"); Field { placeholder: @tr("Never"); text <=> Dialog.t-warn; horizontal-stretch: 1; } Label { text: Dialog.t-unit; width: 44px; } }
+                    if Dialog.t-graph: Line { title: @tr("Line thickness"); Slide { name: @tr("Line thickness"); from: 0.5; to: 5; step: 0.5; value <=> Dialog.t-line; horizontal-stretch: 1; } Label { text: "\{round(Dialog.t-line * 10) / 10} px"; width: 44px; } }
+                    if Dialog.t-graph: Line { title: @tr("Fill strength"); Slide { name: @tr("Fill strength"); from: 0; to: 100; step: 5; value <=> Dialog.t-fill; horizontal-stretch: 1; } Label { text: "\{round(Dialog.t-fill)}%"; width: 44px; } }
+                }
+                if root.k == "library" || root.k == "metrics": Field { icon: @image-url("icons/search.svg"); placeholder: @tr("Search metrics"); text <=> Dialog.input; edited(t) => { Dialog.filter(t); } init => { self.focus(); } }
+                if (root.k == "library" || root.k == "metrics") && Dialog.library.length == 0: Dim { text: @tr("No metric matches your search"); vertical-stretch: 1; horizontal-alignment: center; }
+                if (root.k == "library" || root.k == "metrics") && Dialog.library.length > 0: ListView {
+                    height: max(80px, min(root.height - 40px, 620px) - Theme.control * (root.k == "metrics" ? 2 : 1) - Theme.fs * (root.k == "metrics" ? 7 : 2) - 92px - (Dialog.error != "" ? Theme.fs * 2.5 : 0px));
+                    for m in Dialog.library: Rectangle {
+                        height: Theme.fs * 3.3;
+                        if m.head: Label { x: 4px; y: Theme.fs * 1.1; text: m.name; font-weight: 600; font-size: Theme.h3; }
+                        if !m.head: Press {
+                            width: parent.width - 12px; x: 0;
+                            name: m.name;
+                            enabled: m.missing == "" || root.k == "metrics";
+                            border-radius: 6px;
+                            background: self.hovered ? Theme.hover : transparent;
+                            clicked => { Dialog.choose(m.id); }
+                            HorizontalLayout {
+                                padding-left: 10px; padding-right: 10px;
+                                spacing: 12px;
+                                if root.k == "metrics": VerticalLayout {
+                                    alignment: center;
+                                    Rectangle {
+                                        width: 18px; height: 18px; border-radius: 4px;
+                                        border-width: m.cat == "on" ? 0px : 1px; border-color: Theme.dim;
+                                        background: m.cat == "on" ? Theme.accent : transparent;
+                                        if m.cat == "on": Icon { source: @image-url("icons/check.svg"); size: 15px; tint: Theme.on-accent; }
+                                    }
+                                }
+                                VerticalLayout {
+                                    alignment: center;
+                                    horizontal-stretch: 1;
+                                    Label { text: m.name; color: m.missing == "" ? Theme.text : Theme.dim; min-width: 0; }
+                                    Dim { text: m.missing == "" ? m.device : m.missing; overflow: elide; min-width: 0; }
+                                }
+                                Label { text: m.missing == "" ? m.value : @tr("Not available"); color: Theme.dim; overflow: clip; }
+                                if root.k == "library" && m.missing == "": VerticalLayout { alignment: center; Icon { source: @image-url("icons/plus.svg"); size: 17px; tint: Theme.link; } }
+                            }
+                        }
+                    }
+                }
+                if root.k == "rule": VerticalLayout {
+                    spacing: 11px;
+                    Line { title: @tr("Name"); Field { placeholder: @tr("Automatic"); text <=> Dialog.input; horizontal-stretch: 1; } }
+                    Line { title: @tr("Watch"); Choice { items: [@tr("A measurement"), @tr("A program's resource use"), @tr("A program closing unexpectedly")]; index <=> Dialog.r-type; picked => { Dialog.r-changed(); } horizontal-stretch: 1; name: @tr("Watch"); } }
+                    if Dialog.r-type == 0: Line { title: @tr("Measurement"); Choice { items: []; label: Dialog.r-metric; horizontal-stretch: 1; name: @tr("Measurement"); clicked => { Dialog.r-pick(); } } }
+                    if Dialog.r-type > 0: Line { title: @tr("Program name"); Field { placeholder: @tr("As shown in Details, for example: firefox"); text <=> Dialog.r-proc; edited => { Dialog.error = ""; } horizontal-stretch: 1; } }
+                    if Dialog.r-type == 1: Line { title: @tr("Resource"); Segments { items: [@tr("Processor"), @tr("Memory"), @tr("Graphics")]; index: Dialog.r-metric == "mem" ? 1 : Dialog.r-metric == "gpu" ? 2 : 0; picked(i) => { Dialog.r-metric = i == 1 ? "mem" : i == 2 ? "gpu" : "cpu"; Dialog.r-changed(); } } Rectangle { } }
+                    if Dialog.r-type < 2: Line { title: @tr("Limit"); Segments { items: [@tr("Above"), @tr("Below")]; index: Dialog.r-above ? 0 : 1; picked(i) => { Dialog.r-above = i == 0; } } Field { placeholder: @tr("Value"); text <=> Dialog.r-value; edited => { Dialog.error = ""; } horizontal-stretch: 1; } Label { text: Dialog.r-unit; width: 44px; } }
+                    if Dialog.r-type < 2: Line { title: @tr("For at least"); Field { placeholder: "10"; name: @tr("Seconds"); text <=> Dialog.r-secs; horizontal-stretch: 1; } Label { text: @tr("seconds"); width: 60px; } }
+                    Line { title: @tr("Then rest for"); Field { placeholder: "5"; name: @tr("Minutes"); text <=> Dialog.r-cool; horizontal-stretch: 1; } Label { text: @tr("minutes"); width: 60px; } }
+                    Tick { text: @tr("Show a desktop notification"); on <=> Dialog.r-notify; }
+                    if Dialog.r-notify: Tick { text: @tr("Play a sound"); on <=> Dialog.r-sound; }
+                }
+                if Dialog.error != "": Text { text: Dialog.error; color: Theme.danger; font-size: Theme.fs; wrap: word-wrap; accessible-role: text; }
+                HorizontalLayout {
+                    spacing: 9px;
+                    alignment: end;
+                    if root.k != "props" && root.k != "library" && root.k != "metrics": Btn { text: @tr("Cancel"); clicked => { Dialog.close(); } }
+                    if root.k != "library": Btn { text: Dialog.ok; look: Dialog.danger ? Look.danger : Look.primary; clicked => { Dialog.accept(); } }
+                }
+            }
+        }
+    }
+    init => { if (k != "run" && k != "name" && k != "library" && k != "metrics") { keys.focus(); } }
+}

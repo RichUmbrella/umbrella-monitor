@@ -1,0 +1,281 @@
+import { Theme, Tip } from "theme.slint";
+import { Label, Dim, Icon, IconBtn, Press, Field, Btn, Look } from "widgets.slint";
+import { Api, Grid, Tables, Pages, Dialog, Prefs, TileData, Row, Column, Cell, Series, Card, PerfGraph, Kv, Section, TopItem, LibItem, AlertRow, EventRow, FindingRow, HistGraph, Pick, MenuLine } from "api.slint";
+import { Overview } from "dashboard.slint";
+import { ProcessesPage, DetailsPage, UsersPage, PerformancePage, HardwarePage, ServicesPage, StartupPage, HistoryPage, AlertsPage } from "pages/pages.slint";
+import { SettingsPage } from "pages/settings.slint";
+import { Dialogs } from "dialogs.slint";
+import { MiniWindow, MiniItem } from "mini.slint";
+import { Palette } from "std-widgets.slint";
+export { Theme, Api, Grid, Tables, Pages, Dialog, Prefs, MiniWindow, MiniItem, TileData, Row, Column, Cell, Series, Card, PerfGraph, Kv, Section, TopItem, LibItem, AlertRow, EventRow, FindingRow, HistGraph, Pick, MenuLine }
+
+component Nav inherits Press {
+    in property <int> page;
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> small;
+    in property <int> badge;
+    property <bool> on: Api.page == page;
+    name: text;
+    tip: small ? text : "";
+    accessible-role: tab;
+    accessible-item-selected: on;
+    height: Theme.fs * 3.1;
+    border-radius: min(Theme.radius, 6px);
+    background: on ? Theme.press : self.pressed ? Theme.press : self.hovered ? Theme.hover : transparent;
+    animate background { duration: Theme.quick; }
+    clicked => { Api.go(page); }
+    if on: Rectangle { x: 0; width: 3px; height: 50%; border-radius: 1.5px; background: Theme.accent; }
+    Icon { x: 20px; source: root.icon; size: 21px; }
+    if !small: Label { x: 58px; width: parent.width - 66px; text: root.text; font-size: Theme.fs + 1px; }
+    if badge > 0: Rectangle {
+        x: root.small ? 34px : parent.width - 34px;
+        y: root.small ? 5px : (parent.height - self.height) / 2;
+        width: 18px; height: 18px; border-radius: 9px;
+        background: Theme.danger;
+        Text { text: root.badge; color: #1A0B09; font-size: 11px; font-weight: 700; }
+    }
+}
+
+component Edge inherits TouchArea {
+    in property <string> dir;
+    pointer-event(e) => { if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) { Api.window("resize-" + dir); } }
+}
+
+component WinBtn inherits Press {
+    in property <image> icon;
+    in property <bool> red;
+    width: 48px;
+    background: self.pressed ? (red ? #B3261E : Theme.press) : self.hovered ? (red ? #C42B1C : Theme.hover) : transparent;
+    Icon { source: root.icon; size: 20px; tint: root.red && root.hovered ? #ffffff : Theme.text; }
+}
+
+export component App inherits Window {
+    title: "Umbrella Monitor";
+    icon: @image-url("icons/logo.svg");
+    no-frame: true;
+    background: Theme.bg;
+    default-font-family: "Inter";
+    default-font-size: Theme.fs;
+    preferred-width: 1440px;
+    preferred-height: 900px;
+    min-width: 640px;
+    min-height: 420px;
+    property <bool> narrow: self.width < 940px;
+    property <bool> small-side: Api.sidebar-small || narrow;
+    property <bool> scheme: Theme.dark;
+    out property <bool> system-dark: Palette.color-scheme == ColorScheme.dark;
+    in property <bool> force-scheme;
+    // Shortcuts need the keyboard focus somewhere in the window, also after its holder is gone.
+    forward-focus: fs;
+    property <int> page: Api.page;
+    changed page => { fs.focus(); }
+    property <bool> modal: Dialog.kind != "";
+    changed modal => { if (!self.modal) { fs.focus(); } }
+    public function set-scheme(dark: bool) { Palette.color-scheme = dark ? ColorScheme.dark : ColorScheme.light; }
+    public function focus-search() { find.select(); }
+    public function copy-text(t: string) { copier.text = t; copier.select-all(); copier.copy(); copier.text = ""; }
+
+    fs := FocusScope {
+        capture-key-pressed(e) => {
+            if (Dialog.kind != "" || !e.modifiers.control) { return reject; }
+            if (e.text == "f") { find.select(); return accept; }
+            if (e.text == ",") { Api.go(10); return accept; }
+            if (e.text == "b") { Api.sidebar-small = !Api.sidebar-small; Api.window("sidebar"); return accept; }
+            if (e.text == "e") { Api.go(0); if (!Grid.editing) { Grid.edit(); } return accept; }
+            if (e.text == "n") { Tables.act("procs", "run"); return accept; }
+            if (e.text == "p") { Api.pause(!Api.paused); return accept; }
+            if (e.text == "q") { Api.window("quit"); return accept; }
+            if (e.text >= "1" && e.text <= "9" && e.text.character-count == 1) { Api.go(e.text.to-float() - 1); return accept; }
+            reject
+        }
+        VerticalLayout {
+            x: 0; y: 0;
+            width: 100%; height: 100%;
+            // Title bar
+            Rectangle {
+                height: max(46px, Theme.control + 14px);
+                bar := TouchArea {
+                    pointer-event(e) => { if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) { Api.window("drag"); } }
+                    double-clicked => { Api.window("max"); }
+                }
+                HorizontalLayout {
+                    x: 0;
+                    width: self.preferred-width;
+                    padding-left: 21px;
+                    spacing: 13px;
+                    VerticalLayout { alignment: center; Image { source: @image-url("icons/logo.svg"); width: 23px; height: 23px; } }
+                    if root.width > 760px: Label { text: "Umbrella Monitor"; font-size: Theme.fs + 2px; font-weight: 600; overflow: clip; }
+                }
+                find := Field {
+                    property <length> room: parent.width - 2 * (root.width > 760px ? 215px : 156px);
+                    width: clamp(self.room, 150px, 446px);
+                    x: (parent.width - self.width) / 2;
+                    icon: @image-url("icons/search.svg");
+                    placeholder: Api.page == 7 ? @tr("Search services") : Api.page == 4 ? @tr("Search startup apps") : @tr("Search processes");
+                    text <=> Api.search;
+                    edited(t) => { Api.searched(t); }
+                    cancelled => { self.text = ""; Api.searched(""); fs.focus(); }
+                    if find.text == "" && find.width > 260px: HorizontalLayout {
+                        spacing: 3px;
+                        for k in ["Ctrl", "F"]: VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                height: Theme.fs * 1.65;
+                                width: kt.preferred-width + 14px;
+                                border-radius: 5px;
+                                border-width: 1px;
+                                border-color: Theme.border;
+                                kt := Text { text: k; color: Theme.text; font-size: Theme.small; }
+                            }
+                        }
+                    }
+                    if find.text != "": VerticalLayout { alignment: center; IconBtn { icon: @image-url("icons/close.svg"); size: 24px; glyph: 15px; name: @tr("Clear search"); clicked => { find.text = ""; Api.searched(""); } } }
+                }
+                HorizontalLayout {
+                    x: parent.width - self.width;
+                    width: 144px;
+                    WinBtn { icon: @image-url("icons/min.svg"); name: @tr("Minimize"); clicked => { Api.window("min"); } }
+                    WinBtn { icon: Api.maximized ? @image-url("icons/restore.svg") : @image-url("icons/max.svg"); name: Api.maximized ? @tr("Restore") : @tr("Maximize"); clicked => { Api.window("max"); } }
+                    WinBtn { icon: @image-url("icons/close.svg"); red: true; name: @tr("Close"); clicked => { Api.window("close"); } }
+                }
+                Rectangle { y: parent.height - 1px; height: 1px; background: Theme.soft; }
+            }
+            HorizontalLayout {
+                vertical-stretch: 1;
+                Rectangle {
+                    width: root.small-side ? 62px + 16px : 232px;
+                    animate width { duration: Theme.slide; easing: ease-out; }
+                    background: Theme.side;
+                    clip: true;
+                    VerticalLayout {
+                        padding: 8px;
+                        spacing: 2px;
+                        Press {
+                            height: Theme.fs * 3;
+                            name: root.small-side ? @tr("Expand sidebar") : @tr("Collapse sidebar");
+                            border-radius: 6px;
+                            background: self.hovered ? Theme.hover : transparent;
+                            clicked => { Api.sidebar-small = !Api.sidebar-small; Api.window("sidebar"); }
+                            Icon { x: 20px; source: @image-url("icons/menu.svg"); size: 21px; }
+                        }
+                        sb := Flickable {
+                            vertical-stretch: 1;
+                            content-height: nav.preferred-height;
+                            nav := VerticalLayout {
+                                width: sb.width;
+                                spacing: 2px;
+                                alignment: start;
+                                Nav { page: 0; small: root.small-side; text: @tr("Overview"); icon: @image-url("icons/overview.svg"); }
+                                Nav { page: 1; small: root.small-side; text: @tr("Processes"); icon: @image-url("icons/processes.svg"); }
+                                Nav { page: 2; small: root.small-side; text: @tr("Performance"); icon: @image-url("icons/performance.svg"); }
+                                Nav { page: 3; small: root.small-side; text: @tr("Hardware"); icon: @image-url("icons/hardware.svg"); }
+                                Nav { page: 4; small: root.small-side; text: @tr("Startup apps"); icon: @image-url("icons/startup.svg"); }
+                                Nav { page: 5; small: root.small-side; text: @tr("Users"); icon: @image-url("icons/users.svg"); }
+                                Nav { page: 6; small: root.small-side; text: @tr("Details"); icon: @image-url("icons/details.svg"); }
+                                Nav { page: 7; small: root.small-side; text: @tr("Services"); icon: @image-url("icons/services.svg"); }
+                                Nav { page: 8; small: root.small-side; text: @tr("History"); icon: @image-url("icons/history.svg"); }
+                                Nav { page: 9; small: root.small-side; text: @tr("Alerts"); icon: @image-url("icons/alerts.svg"); badge: Api.alerts-active; }
+                            }
+                        }
+                        Press {
+                            height: Theme.fs * 3.1;
+                            name: @tr("Mini monitor");
+                            tip: root.small-side ? self.name : "";
+                            border-radius: 6px;
+                            background: self.hovered ? Theme.hover : transparent;
+                            clicked => { Api.open-mini(); }
+                            Icon { x: 20px; source: @image-url("icons/mini.svg"); size: 21px; }
+                            if !root.small-side: Label { x: 58px; width: parent.width - 66px; text: @tr("Mini monitor"); font-size: Theme.fs + 1px; }
+                        }
+                        Nav { page: 10; small: root.small-side; text: @tr("Settings"); icon: @image-url("icons/settings.svg"); }
+                    }
+                    Rectangle { x: parent.width - 1px; width: 1px; background: Theme.soft; }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    if Api.alerts-active > 0: Press {
+                        height: Theme.control;
+                        name: Api.alert-text;
+                        background: Theme.danger.with-alpha(16%);
+                        clicked => { Api.go(9); }
+                        HorizontalLayout {
+                            padding-left: 18px; padding-right: 18px;
+                            spacing: 10px;
+                            VerticalLayout { alignment: center; Icon { source: @image-url("icons/warn.svg"); tint: Theme.danger; } }
+                            Label { text: Api.alert-text; horizontal-stretch: 1; }
+                        }
+                    }
+                    Rectangle {
+                        vertical-stretch: 1;
+                        clip: true;
+                        if Api.page == 0: Overview { width: 100%; height: 100%; }
+                        if Api.page == 1: ProcessesPage { width: 100%; height: 100%; }
+                        if Api.page == 2: PerformancePage { width: 100%; height: 100%; }
+                        if Api.page == 3: HardwarePage { width: 100%; height: 100%; }
+                        if Api.page == 4: StartupPage { width: 100%; height: 100%; }
+                        if Api.page == 5: UsersPage { width: 100%; height: 100%; }
+                        if Api.page == 6: DetailsPage { width: 100%; height: 100%; }
+                        if Api.page == 7: ServicesPage { width: 100%; height: 100%; }
+                        if Api.page == 8: HistoryPage { width: 100%; height: 100%; }
+                        if Api.page == 9: AlertsPage { width: 100%; height: 100%; }
+                        if Api.page == 10: SettingsPage { width: 100%; height: 100%; }
+                    }
+                }
+            }
+        }
+    }
+    // Off-screen helper: the toolkit reaches the clipboard through a text input.
+    copier := TextInput { x: -10px; y: -10px; width: 1px; height: 1px; accessible-role: none; }
+
+    if !Api.maximized: Rectangle {
+        border-width: 1px;
+        border-color: Theme.border;
+        Edge { dir: "n"; x: 6px; width: parent.width - 12px; height: 4px; y: 0; mouse-cursor: ns-resize; }
+        Edge { dir: "s"; x: 6px; width: parent.width - 12px; height: 5px; y: parent.height - 5px; mouse-cursor: ns-resize; }
+        Edge { dir: "w"; x: 0; width: 4px; y: 6px; height: parent.height - 12px; mouse-cursor: ew-resize; }
+        Edge { dir: "e"; x: parent.width - 4px; width: 4px; y: 6px; height: parent.height - 12px; mouse-cursor: ew-resize; }
+        Edge { dir: "nw"; x: 0; y: 0; width: 7px; height: 7px; mouse-cursor: nwse-resize; }
+        Edge { dir: "ne"; x: parent.width - 7px; y: 0; width: 7px; height: 7px; mouse-cursor: nesw-resize; }
+        Edge { dir: "sw"; x: 0; y: parent.height - 7px; width: 7px; height: 7px; mouse-cursor: nesw-resize; }
+        Edge { dir: "se"; x: parent.width - 7px; y: parent.height - 7px; width: 7px; height: 7px; mouse-cursor: nwse-resize; }
+    }
+
+    if Dialog.kind != "": Dialogs { width: 100%; height: 100%; }
+
+    if Api.toast != "": Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: parent.height - self.height - 26px;
+        width: min(tl.preferred-width, parent.width - 40px);
+        height: tl.preferred-height;
+        background: Theme.raised;
+        border-width: 1px;
+        border-color: Theme.border;
+        border-radius: Theme.radius;
+        accessible-role: text;
+        accessible-label: Api.toast;
+        tl := HorizontalLayout {
+            padding: 9px; padding-left: 17px;
+            spacing: 13px;
+            Label { text: Api.toast; horizontal-stretch: 1; min-width: 0; }
+            if Api.toast-action != "": Btn { text: Api.toast-action; clicked => { Api.toast-clicked(); } }
+            VerticalLayout { alignment: center; IconBtn { icon: @image-url("icons/close.svg"); size: 26px; name: @tr("Dismiss"); clicked => { Api.toast-closed(); } } }
+        }
+    }
+
+    property <bool> tip-on;
+    Timer { interval: 450ms; running: Tip.shown && !root.tip-on; triggered => { root.tip-on = true; } }
+    property <bool> tip-wanted: Tip.shown;
+    changed tip-wanted => { if (!self.tip-wanted) { root.tip-on = false; } }
+    if tip-on && Tip.shown: Rectangle {
+        x: clamp(Tip.x - self.width / 2, 6px, root.width - self.width - 6px);
+        y: Tip.y + 7px > root.height - 40px ? Tip.y - 66px : Tip.y + 7px;
+        width: tt.preferred-width + 20px;
+        height: tt.preferred-height + 12px;
+        background: Theme.raised;
+        border-width: 1px;
+        border-color: Theme.border;
+        border-radius: 5px;
+        tt := Text { text: Tip.text; color: Theme.text; font-size: Theme.small; }
+    }
+}
